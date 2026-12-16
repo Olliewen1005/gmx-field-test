@@ -47,6 +47,7 @@ textarea{min-height:70px;resize:vertical}
 .miss.done{border-color:#a9d6b8;background:var(--okbg);color:var(--ok)}
 .log .said{font-size:14px;margin-top:6px;background:var(--bg);border-radius:10px;padding:8px 10px}
 .log .ch{font-size:13px;margin-top:3px}.log .um{font-size:13px;margin-top:3px;color:var(--bad)}
+.sug{display:flex;flex-direction:column;gap:4px;margin-top:4px}.sug button{text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:15px}
 .pill{flex:none;white-space:nowrap;border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;font-size:13px}
 .punch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
 .punch .btn{flex-direction:column;gap:0;min-height:58px}.punch small{font-weight:500;font-size:12px;opacity:.9}
@@ -332,13 +333,20 @@ function crewCard(c, i) {
   box.appendChild(el('button', { cls: 'x', type: 'button', text: '×', 'aria-label': '刪除這組', on: { click: function () { set(function () { F.crews.splice(i, 1); }); } } }));
   box.appendChild(el('div', { style: 'padding-right:36px' }, [seg(['自辦', '外包'], c.type, function (v) { set(function () { c.type = v; }); })]));
   if (c.type === '外包') {
-    var vs = el('select', { style: 'margin-top:8px' }, [el('option', { value: '', text: '選外包廠商…' })]);
-    BOOT.vendors.forEach(function (v) { var o = el('option', { value: v.name, text: v.name }); if (v.name === c.vendor) o.selected = true; vs.appendChild(o); });
-    if (c.vendor && !BOOT.vendors.some(function (v) { return v.name === c.vendor; })) { var o2 = el('option', { value: c.vendor, text: c.vendor }); o2.selected = true; vs.appendChild(o2); }
-    vs.addEventListener('change', function () {
-      set(function () { c.vendor = vs.value; var v = BOOT.vendors.filter(function (x) { return x.name === vs.value; })[0]; if (v && v.trade && !c.trade) c.trade = v.trade; });
+    // 廠商：打字搜尋（正式名稱、簡稱、聯絡人都可以），清單上沒有的也可以直接用打的
+    var vin = el('input', { type: 'search', value: c.vendor || '', placeholder: '打廠商名稱、簡稱或聯絡人', style: 'margin-top:8px' });
+    var sug = el('div', { cls: 'sug' });
+    var pick = function (v) { set(function () { c.vendor = v.name; if (v.trade && !c.trade) c.trade = v.trade; }); };
+    vin.addEventListener('input', function () {
+      var q = vin.value.replace(/\s/g, ''); sug.innerHTML = '';
+      if (q.length < 1) return;
+      BOOT.vendors.filter(function (v) { return v.name.indexOf(q) >= 0 || (v.alias || []).some(function (a) { return a.indexOf(q) >= 0; }); }).slice(0, 8).forEach(function (v) {
+        var hitAlias = (v.alias || []).filter(function (a) { return a.indexOf(q) >= 0 && v.name.indexOf(q) < 0; })[0];
+        sug.appendChild(el('button', { type: 'button', text: v.name + (hitAlias ? '（' + hitAlias + '）' : ''), on: { click: function () { pick(v); } } }));
+      });
+      if (!sug.children.length) sug.appendChild(el('button', { type: 'button', text: '清單沒有，用「' + vin.value.trim() + '」', on: { click: function () { pick({ name: vin.value.trim() }); } } }));
     });
-    box.appendChild(vs);
+    box.appendChild(vin); box.appendChild(sug);
   }
   var ts = el('select', { style: 'margin-top:8px' }, [el('option', { value: '', text: '選工種…' })]);
   BOOT.trades.forEach(function (x) { var o = el('option', { value: x.code, text: x.code + '　' + x.name }); if (x.code === c.trade) o.selected = true; ts.appendChild(o); });
