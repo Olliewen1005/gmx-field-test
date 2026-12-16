@@ -410,12 +410,18 @@ function enableMic() {
 function recStart(e) {
   e.preventDefault();
   if (REC.busy || REC.rec) return;
-  REC.wantStop = false;
+  REC.wantStop = false; REC.peak = 0;
+  try { REC.ac = REC.ac || new (window.AudioContext || window.webkitAudioContext)(); REC.ac.resume(); } catch (er) { REC.ac = null; }   // 要在按下的當下建立（iPhone 規定）
   navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
     if (REC.wantStop) { s.getTracks().forEach(function (t) { t.stop(); }); return; }   // 已放開才拿到權限：不錄
     REC.stream = s; REC.chunks = []; REC.rec = new MediaRecorder(s);
     REC.rec.ondataavailable = function (ev) { if (ev.data.size) REC.chunks.push(ev.data); };
     REC.rec.onstop = recDone; REC.rec.start(); REC.t0 = Date.now(); renderFoot();
+    if (REC.ac) {   // 量音量：整段都沒聲音就不上傳（避免 AI 對著靜音編內容）
+      var an = REC.ac.createAnalyser(), buf = new Float32Array(1024);
+      REC.ac.createMediaStreamSource(s).connect(an);
+      REC.meter = setInterval(function () { an.getFloatTimeDomainData(buf); for (var k = 0; k < buf.length; k++) REC.peak = Math.max(REC.peak, Math.abs(buf[k])); }, 80);
+    }
   }).catch(function () { store('micOK', false); renderFoot(); toast('沒有麥克風權限'); });
 }
 function recStop(e) { if (e) e.preventDefault(); REC.wantStop = true; if (REC.rec && REC.rec.state === 'recording') REC.rec.stop(); }
@@ -423,7 +429,9 @@ function recDone() {
   var sec = (Date.now() - REC.t0) / 1000, mime = REC.rec.mimeType;
   REC.stream.getTracks().forEach(function (t) { t.stop(); });
   var blob = new Blob(REC.chunks, { type: mime }); REC.rec = null;
+  clearInterval(REC.meter);
   if (sec < 1) { renderFoot(); return toast('太短了，請按住講久一點'); }
+  if (REC.ac && REC.peak < 0.03) { renderFoot(); return toast('沒有收到聲音，請靠近手機再講一次'); }
   REC.busy = true; renderFoot();
   var fr = new FileReader();
   fr.onload = function () {
