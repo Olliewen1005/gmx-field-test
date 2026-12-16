@@ -223,6 +223,7 @@ function missing() {
   if (!F.items.length) m.push('至少一個工項');
   if (p) m.push('工項還有 ' + p + ' 項未確認');
   if (!crewTotal()) m.push('出工人數');
+  F.crews.forEach(function (c) { if (Number(c.count) > 0 && !c.trade) m.push('工班「' + (c.vendor || c.type) + '」請選工種'); });
   if (!F.photos.length) m.push('現場照片（至少 1 張）');
   F.safety.forEach(function (v, i) { if (v === '無' && !F.safetyNote.trim()) m.push('「' + BOOT.safety[i] + '」為無，請寫原因'); });
   return m;
