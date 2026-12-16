@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="現場回報">
+<meta name="theme-color" content="#1f3a5f">
+<title>現場派工回報</title>
+<style>
+:root{--bg:#f2f3ef;--card:#fff;--ink:#1b1f23;--muted:#5b6168;--line:#dcdfd8;--chip:#eceee9;--brand:#1f3a5f;--accent:#e8a33d;--ok:#2f7d4f;--okbg:#e2f1e7;--bad:#b4372f;--warnbg:#fdf0dc;--warnline:#efc98a;--warnink:#7a4c0c;--hl:#fff4c7}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+header{position:sticky;top:0;z-index:5;background:var(--brand);color:#fff;padding:12px 14px;padding-top:calc(12px + env(safe-area-inset-top));display:flex;align-items:center;gap:10px}
+header h1{font-size:17px;margin:0;flex:1}
+header .back{border:0;background:none;color:#fff;font-size:22px;width:32px;padding:0}
+header .who{font-size:13px;border:1px solid rgba(255,255,255,.7);background:none;color:#fff;border-radius:999px;padding:3px 10px}
+.wrap{max-width:560px;margin:0 auto;padding:12px 14px 170px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+.card h2{font-size:14px;margin:0 0 8px;color:var(--muted);display:flex;justify-content:space-between;align-items:baseline}
+.big{font-size:18px;font-weight:700}.sub{font-size:13px;color:var(--muted)}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;border:0;border-radius:12px;background:var(--brand);color:#fff;font-weight:700}
+.btn.ghost{background:#e6e8e3;color:var(--ink)}.btn.ok{background:var(--ok)}.btn:disabled{opacity:.5}
+.list{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px}
+.tag{font-size:12px;padding:2px 8px;border-radius:999px;margin-left:6px;background:var(--warnbg);color:var(--warnink)}.tag.done{background:var(--okbg);color:var(--ok)}
+.seg{display:flex;gap:3px;background:var(--chip);border-radius:10px;padding:3px}
+.seg button{flex:1;min-height:40px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-weight:700;font-size:14px}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.seg button.on[data-v="完成"],.seg button.on[data-v="有"]{background:var(--ok);color:#fff}
+.seg button.on[data-v="部分"]{background:var(--accent);color:var(--ink)}
+.seg button.on[data-v="未施作"],.seg button.on[data-v="無"]{background:var(--bad);color:#fff}
+.row{padding:8px 6px;border-top:1px solid #ecede9;border-radius:8px}.row:first-of-type{border-top:0}
+.row.hl{background:var(--hl)}
+.nm{font-weight:500;font-size:14px}.meta{font-size:12px;color:var(--muted);margin-bottom:6px}
+.crew{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:10px;position:relative}
+.crew.hl{background:var(--hl)}
+.crew .x{position:absolute;top:4px;right:4px;border:0;background:none;color:var(--muted);font-size:20px;width:36px;height:36px}
+.flex{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.step{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;flex:none}
+.step button{width:44px;height:44px;border:0;background:var(--chip);font-size:22px;font-weight:700}
+.step span{min-width:40px;text-align:center;font-size:20px;font-weight:700}
+select,input[type=text],input[type=number],input[type=password],textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff}
+textarea{min-height:70px;resize:vertical}
+.miss{border-radius:14px;padding:12px 14px;margin-top:4px;border:1px solid var(--warnline);background:var(--warnbg);color:var(--warnink)}
+.miss.done{border-color:#a9d6b8;background:var(--okbg);color:var(--ok)}
+.log .said{font-size:14px;margin-top:6px;background:var(--bg);border-radius:10px;padding:8px 10px}
+.log .ch{font-size:13px;margin-top:3px}.log .um{font-size:13px;margin-top:3px;color:var(--bad)}
+.pill{flex:none;white-space:nowrap;border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;font-size:13px}
+.punch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.punch .btn{flex-direction:column;gap:0;min-height:58px}.punch small{font-weight:500;font-size:12px;opacity:.9}
+.photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.ph{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#c9cec6}.ph img{width:100%;height:100%;object-fit:cover}
+.ph div{position:absolute;left:0;right:0;bottom:0;font-size:11px;text-align:center;background:rgba(0,0,0,.55);color:#fff;padding:2px}
+.foot{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 14px calc(12px + env(safe-area-inset-bottom))}
+.foot .in{max-width:532px;margin:0 auto}
+.bar{display:flex;align-items:center;gap:12px}
+.mic{flex:none;width:72px;height:72px;border-radius:50%;border:0;background:var(--accent);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;font-weight:700;touch-action:none}
+.mic.rec{background:var(--bad);color:#fff;box-shadow:0 0 0 8px rgba(180,55,47,.2)}
+.mic.busy{opacity:.6}
+.hint{flex:1;font-size:12px;color:var(--muted);line-height:1.5}
+.send{flex:none;width:104px;min-height:56px;border:0;border-radius:12px;background:var(--brand);color:#fff;font-weight:700;font-size:16px}
+.warn{background:var(--warnbg);border:1px solid var(--warnline);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px}
+.toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:15px;z-index:20;max-width:90vw}
+.center{text-align:center;padding:40px 0;color:var(--muted)}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header><button class="back hide" id="back" aria-label="回今日派工">‹</button><h1 id="title">現場派工回報</h1><button class="who hide" id="who"></button></header>
+<div class="wrap" id="app"><div class="center">載入中…</div></div>
+<div class="foot hide" id="foot"><div class="in" id="footIn"></div></div>
+
+<script>
+var API_URL = 'https://script.google.com/macros/s/AKfycbwjCo_B1AgH-eQ0XLTg9gClBGtU7iPLQNa4bHDEDdJ2AAknWNNGck0zAU4H6tXA-E9c/exec';
+
+/* ---------- 共用 ---------- */
+function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
+function api(action, args) {
+  return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ pass: store('pass'), action: action, args: args || {} }) })
+    .then(function (r) { return r.json(); })
+    .then(function (r) { if (!r.ok) throw new Error(r.error); return r.data; });
+}
+function el(tag, a, kids) {
+  var n = document.createElement(tag);
+  for (var k in (a || {})) {
+    if (k === 'text') n.textContent = a[k];
+    else if (k === 'cls') n.className = a[k];
+    else if (k === 'on') for (var e in a.on) n.addEventListener(e, a.on[e]);
+    else n.setAttribute(k, a[k]);
+  }
+  (kids || []).forEach(function (c) { if (c) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+  return n;
+}
+function toast(m) { var t = el('div', { cls: 'toast', text: m }); document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2800); }
+function seg(opts, val, pick) {
+  var box = el('div', { cls: 'seg' });
+  opts.forEach(function (o) {
+    box.appendChild(el('button', { type: 'button', 'data-v': o, cls: o === val ? 'on' : '', text: o, on: { click: function () { pick(o); } } }));
+  });
+  return box;
+}
+function stepper(n, set, unit) {
+  return el('div', { cls: 'step' }, [
+    el('button', { type: 'button', text: '−', 'aria-label': '減一' + unit, on: { click: function () { set(Math.max(0, n - 1)); } } }),
+    el('span', { text: String(n) }),
+    el('button', { type: 'button', text: '＋', 'aria-label': '加一' + unit, on: { click: function () { set(n + 1); } } })
+  ]);
+}
+var $app = document.getElementById('app'), $foot = document.getElementById('foot'), $footIn = document.getElementById('footIn');
+var $who = document.getElementById('who'), $back = document.getElementById('back'), $title = document.getElementById('title');
+var BOOT = null, ME = store('me'), F = null, LIST = [];
+var tradeOf = function (code) { return (BOOT.trades || []).filter(function (t) { return t.code === code; })[0]; };
+
+/* ---------- 啟動 ---------- */
+function start() {
+  if (!store('pass')) return login();
+  $app.innerHTML = '<div class="center">載入中…</div>';
+  api('boot').then(function (b) {
+    BOOT = b;
+    if (ME && b.people.indexOf(ME) < 0) ME = null;
+    ME ? home() : pickMe();
+  }).catch(function (e) {
+    if (/通行碼/.test(e.message)) { store('pass', null); return login('通行碼錯誤，請重新輸入'); }
+    $app.innerHTML = ''; $app.appendChild(el('div', { cls: 'center', text: '載入失敗：' + e.message }));
+    $app.appendChild(el('button', { cls: 'btn', text: '重試', on: { click: start } }));
+  });
+}
+$who.addEventListener('click', function () { if (confirm('要切換人員嗎？')) pickMe(); });
+$back.addEventListener('click', function () { home(); });
+
+function chrome(title, form) {
+  $title.textContent = title;
+  $back.classList.toggle('hide', !form);
+  $who.textContent = ME ? ME + ' ▾' : ''; $who.classList.toggle('hide', !ME || form);
+  $foot.classList.toggle('hide', !form);
+}
+
+function login(msg) {
+  chrome('現場派工回報', false);
+  var inp = el('input', { type: 'password', inputmode: 'numeric', placeholder: '6 位數通行碼', autocomplete: 'off' });
+  $app.innerHTML = '';
+  $app.appendChild(el('div', { cls: 'card' }, [el('div', { cls: 'big', text: '輸入通行碼' }), el('div', { cls: 'sub', text: msg || '測試期間使用，只要輸入一次' }), el('div', { style: 'height:10px' }), inp,
+    el('div', { style: 'height:10px' }), el('button', { cls: 'btn', text: '確定', on: { click: function () { store('pass', inp.value.trim()); start(); } } })]));
+}
+
+function pickMe() {
+  chrome('你是哪一位？', false);
+  $app.innerHTML = '';
+  $app.appendChild(el('div', { cls: 'sub', text: '只要選一次，這支手機會記住。' }));
+  BOOT.people.forEach(function (p) {
+    $app.appendChild(el('button', { cls: 'list', on: { click: function () { ME = p; store('me', p); home(); } } }, [el('span', { cls: 'big', text: p })]));
+  });
+}
+
+/* ---------- 今日派工 ---------- */
+function home() {
+  F = null; chrome('現場派工回報', false);
+  $app.innerHTML = '<div class="center">讀取今日派工…</div>';
+  api('day', { person: ME, date: BOOT.today }).then(function (list) {
+    LIST = list; $app.innerHTML = '';
+    $app.appendChild(el('div', { cls: 'sub', text: BOOT.today + '　今日派工' }));
+    if (!list.length) $app.appendChild(el('div', { cls: 'card' }, [el('div', { cls: 'sub', text: '今天沒有排給你的派工。' })]));
+    list.forEach(function (d) {
+      var proj = BOOT.projects.filter(function (p) { return p.code === d.project; })[0];
+      $app.appendChild(el('button', { cls: 'list', on: { click: function () { openForm(d); } } }, [
+        el('div', {}, [el('span', { cls: 'big', text: d.stationName }), el('span', { cls: 'tag' + (d.reportedAt ? ' done' : ''), text: d.reportedAt ? '已回報（可修改）' : '待回報' })]),
+        el('div', { cls: 'sub', text: proj ? proj.name : d.project }),
+        el('div', { cls: 'sub', text: '預定工項 ' + d.plannedItems.length + ' 項・工班 ' + d.crews.length + ' 組' + (d.note ? '・交辦：' + d.note : '') })
+      ]));
+    });
+    $app.appendChild(el('div', { style: 'height:6px' }));
+    $app.appendChild(el('button', { cls: 'btn ghost', text: '＋ 沒有派工，臨時回報', on: { click: adhoc } }));
+  }).catch(function (e) { $app.innerHTML = ''; $app.appendChild(el('div', { cls: 'center', text: '讀取失敗：' + e.message })); });
+}
+
+function adhoc() {
+  chrome('臨時回報', true); $foot.classList.add('hide');
+  var ps = el('select', {}, [el('option', { value: '', text: '選專案…' })]);
+  BOOT.projects.forEach(function (p) { ps.appendChild(el('option', { value: p.code, text: p.name })); });
+  var ss = el('select', {}, [el('option', { value: '', text: '先選專案' })]);
+  ps.addEventListener('change', function () {
+    ss.innerHTML = ''; ss.appendChild(el('option', { value: '', text: '選站…' }));
+    BOOT.stations.filter(function (s) { return s.project === ps.value; }).forEach(function (s) { ss.appendChild(el('option', { value: s.code, text: s.name })); });
+  });
+  $app.innerHTML = '';
+  $app.appendChild(el('div', { cls: 'card' }, [el('h2', { text: '回報哪一站？' }), ps, el('div', { style: 'height:8px' }), ss, el('div', { style: 'height:12px' }),
+    el('button', { cls: 'btn', text: '開始回報', on: { click: function () {
+      if (!ss.value) return toast('請選站');
+      api('station', { project: ps.value, station: ss.value }).then(function (st) {
+        openForm({ id: '', date: BOOT.today, project: ps.value, station: ss.value, stationName: st.stationName, note: '', plannedItems: [], items: st.items, mats: st.mats, mach: st.mach, crews: [], saved: null });
+      }).catch(function (e) { toast(e.message); });
+    } } })]));
+}
+
+/* ---------- 回報表單 ---------- */
+function draftKey(d) { return 'draft_' + d.date + '_' + (d.id || (d.project + '_' + d.station)); }
+function openForm(d) {
+  var key = draftKey(d), saved = store(key) || d.saved;
+  var byId = {}; d.items.forEach(function (i) { byId[i.id] = i; });
+  F = saved ? JSON.parse(JSON.stringify(saved)) : {
+    dispatchId: d.id, date: d.date, project: d.project, station: d.station, stationName: d.stationName, note: d.note,
+    items: d.plannedItems.filter(function (id) { return byId[id]; }).map(function (id) { var i = byId[id]; return { id: i.id, name: i.name, unit: i.unit, qty: i.qty, status: '未確認' }; }),
+    crews: d.crews.map(function (c) { return { type: c.type, vendor: c.vendor, trade: c.trade, count: c.count, plan: c.count }; }),
+    mach: [0, 0, 0], mats: [], safety: ['有', '無新進勞工', '有'], safetyNote: '', tech: '', photos: [], memo: '', arriveAt: '', leaveAt: '', log: [], snaps: []
+  };
+  F.reportedOnce = !!d.reportedAt;
+  F.key = key; F.allItems = d.items; F.machNames = d.mach; F.matList = d.mats; F.hl = [];
+  F.log = F.log || []; F.snaps = F.snaps || [];
+  render();
+}
+function save() { if (!F) return; var c = Object.assign({}, F); delete c.allItems; delete c.matList; delete c.hl; delete c._up; store(F.key, c); }
+function set(fn) { fn(); F.hl = []; save(); render(); }
+
+function techAuto() { return F.crews.some(function (c) { var t = tradeOf(c.trade); return Number(c.count) > 0 && t && t.tech === 'Y'; }) ? '有' : '無'; }
+function techVal() { return F.tech || techAuto(); }
+function crewTotal() { return F.crews.reduce(function (s, c) { return s + (Number(c.count) || 0); }, 0); }
+function missing() {
+  var m = [];
+  if (!F.arriveAt) m.push('到場打卡');
+  var p = F.items.filter(function (i) { return i.status === '未確認'; }).length;
+  if (!F.items.length) m.push('至少一個工項');
+  if (p) m.push('工項還有 ' + p + ' 項未確認');
+  if (!crewTotal()) m.push('出工人數');
+  if (!F.photos.length) m.push('現場照片（至少 1 張）');
+  F.safety.forEach(function (v, i) { if (v === '無' && !F.safetyNote.trim()) m.push('「' + BOOT.safety[i] + '」為無，請寫原因'); });
+  return m;
+}
+
+function render() {
+  var y = window.scrollY;
+  chrome(F.stationName, true);
+  $app.innerHTML = '';
+  var miss = missing();
+  var mb = el('div', { cls: 'miss' + (miss.length ? '' : ' done') }, [el('b', { text: miss.length ? '還缺 ' + miss.length + ' 項' : '必填都完成了，可以送出' })]);
+  miss.forEach(function (t) { mb.appendChild(el('div', { text: '・' + t, style: 'font-size:14px' })); });
+  $app.appendChild(mb);
+
+  F.log.slice().reverse().forEach(function (g, ri) {
+    var i = F.log.length - 1 - ri;
+    var c = el('div', { cls: 'card log' }, [el('div', { cls: 'flex' }, [el('span', { cls: 'sub', text: '語音第 ' + (i + 1) + ' 次・更新 ' + g.ch.length + ' 項' }),
+      i === F.log.length - 1 ? el('button', { cls: 'pill', text: '復原這次', on: { click: undo } }) : null]),
+      el('div', { cls: 'said', text: '「' + g.said + '」' })]);
+    g.ch.forEach(function (x) { c.appendChild(el('div', { cls: 'ch' }, [el('span', { cls: 'sub', text: x.k + '：' }), x.from + ' → ', el('b', { text: x.to })])); });
+    (g.um || []).forEach(function (u) { c.appendChild(el('div', { cls: 'um', text: '對不到清單：' + u })); });
+    $app.appendChild(c);
+  });
+
+  var head = el('div', { cls: 'card' }, [el('div', { cls: 'big', text: F.stationName }), F.note ? el('div', { cls: 'sub', text: '交辦：' + F.note }) : null,
+    el('div', { cls: 'punch' }, [punchBtn('到場', 'arriveAt'), punchBtn('離場', 'leaveAt')])]);
+  $app.appendChild(head);
+
+  var it = el('div', { cls: 'card' }, [el('h2', { text: '今日工項' })]);
+  F.items.forEach(function (x, i) {
+    it.appendChild(el('div', { cls: 'row' + (F.hl.indexOf('it' + x.id) >= 0 ? ' hl' : '') }, [
+      el('div', { cls: 'flex' }, [el('div', { cls: 'nm', text: x.name }), el('button', { cls: 'pill', text: '移除', on: { click: function () { set(function () { F.items.splice(i, 1); }); } } })]),
+      el('div', { cls: 'meta', text: x.unit + '・契約 ' + x.qty }),
+      seg(['完成', '部分', '未施作'], x.status, function (v) { set(function () { x.status = v; }); })]));
+  });
+  var more = el('select', {}, [el('option', { value: '', text: '＋ 加這站的其他工項…' })]);
+  (F.allItems || []).filter(function (a) { return !F.items.some(function (b) { return b.id === a.id; }); })
+    .forEach(function (a) { more.appendChild(el('option', { value: a.id, text: a.name })); });
+  more.addEventListener('change', function () {
+    var a = F.allItems.filter(function (x) { return x.id === more.value; })[0];
+    if (a) set(function () { F.items.push({ id: a.id, name: a.name, unit: a.unit, qty: a.qty, status: '未確認' }); });
+  });
+  it.appendChild(el('div', { style: 'height:8px' })); it.appendChild(more);
+  $app.appendChild(it);
+
+  var cc = el('div', { cls: 'card' }, [el('h2', {}, [el('span', { text: '出工工班' }), el('span', {}, ['合計 ', el('b', { text: String(crewTotal()), style: 'font-size:19px;color:#1b1f23' }), ' 人'])])]);
+  F.crews.forEach(function (c, i) { cc.appendChild(crewCard(c, i)); });
+  cc.appendChild(el('div', { style: 'height:10px' }));
+  cc.appendChild(el('button', { cls: 'btn ghost', type: 'button', text: '＋ 加一組工班', on: { click: function () { set(function () { F.crews.push({ type: '外包', vendor: '', trade: '', count: 1 }); }); } } }));
+  $app.appendChild(cc);
+
+  var mc = el('div', { cls: 'card' }, [el('h2', { text: '機具' })]);
+  F.machNames.forEach(function (n, i) {
+    mc.appendChild(el('div', { cls: 'row flex' + (F.hl.indexOf('m' + i) >= 0 ? ' hl' : '') }, [el('span', { cls: 'nm', text: n }), stepper(F.mach[i], function (v) { set(function () { F.mach[i] = v; }); }, '台')]));
+  });
+  $app.appendChild(mc);
+
+  var mt = el('div', { cls: 'card' }, [el('h2', { text: '材料進場（沒有就跳過）' })]);
+  (F.matList || []).forEach(function (m) {
+    var cur = F.mats.filter(function (x) { return x.name === m.name; })[0];
+    var inp = el('input', { type: 'number', inputmode: 'decimal', placeholder: '0', style: 'width:84px;text-align:right' });
+    inp.value = cur ? cur.qty : '';
+    inp.addEventListener('change', function () {
+      var q = Number(inp.value) || 0;
+      F.mats = F.mats.filter(function (x) { return x.name !== m.name; });
+      if (q) F.mats.push({ name: m.name, unit: m.unit, qty: q });
+      save();
+    });
+    mt.appendChild(el('div', { cls: 'row flex' + (F.hl.indexOf('mt' + m.name) >= 0 ? ' hl' : '') }, [el('span', { cls: 'nm', text: m.name }), el('span', { cls: 'flex' }, [inp, el('span', { cls: 'sub', text: m.unit })])]));
+  });
+  if (!(F.matList || []).length) mt.appendChild(el('div', { cls: 'sub', text: '這個專案還沒設定材料清單' }));
+  $app.appendChild(mt);
+
+  var sc = el('div', { cls: 'card' }, [el('h2', { text: '施工前檢查' })]);
+  BOOT.safety.forEach(function (n, i) {
+    sc.appendChild(el('div', { cls: 'row' + (F.hl.indexOf('s' + i) >= 0 ? ' hl' : '') }, [el('div', { cls: 'nm', text: n, style: 'margin-bottom:6px' }),
+      seg(i === 1 ? ['有', '無', '無新進勞工'] : ['有', '無'], F.safety[i], function (v) { set(function () { F.safety[i] = v; }); })]));
+  });
+  if (F.safety.indexOf('無') >= 0) {
+    var sn = el('input', { type: 'text', placeholder: '為什麼是「無」？簡寫即可' }); sn.value = F.safetyNote;
+    sn.addEventListener('input', function () { F.safetyNote = sn.value; save(); });
+    sc.appendChild(sn);
+  }
+  sc.appendChild(el('div', { cls: 'row' + (F.hl.indexOf('tech') >= 0 ? ' hl' : '') }, [el('div', { cls: 'nm', text: '需設技術士的專業工程' }),
+    el('div', { cls: 'meta', text: F.tech ? '已手動設定' : '依今日工種自動判斷，可改' }),
+    seg(['有', '無'], techVal(), function (v) { set(function () { F.tech = v; }); })]));
+  $app.appendChild(sc);
+
+  var grid = el('div', { cls: 'photos' });
+  var file = el('input', { type: 'file', accept: 'image/*', multiple: 'multiple', cls: 'hide' });
+  file.addEventListener('change', function () { Array.prototype.forEach.call(file.files, function (f) { addPhoto(f, grid); }); file.value = ''; });
+  F.photos.forEach(function (u, i) { grid.appendChild(el('div', { cls: 'ph' }, [el('div', { text: '✓ 已上傳 ' + (i + 1) })])); });
+  $app.appendChild(el('div', { cls: 'card' }, [el('h2', { text: '現場照片' }), el('button', { cls: 'btn ghost', type: 'button', text: '📷 拍照／選照片', on: { click: function () { file.click(); } } }), file, grid]));
+
+  var memo = el('textarea', { placeholder: '異常、要通知廠商或公司的事（沒有可留空）' }); memo.value = F.memo;
+  memo.addEventListener('input', function () { F.memo = memo.value; save(); });
+  $app.appendChild(el('div', { cls: 'card' + (F.hl.indexOf('memo') >= 0 ? ' hl' : '') }, [el('h2', { text: '異常／待辦（選填）' }), memo]));
+
+  renderFoot();
+  window.scrollTo(0, y);
+}
+
+function crewCard(c, i) {
+  var t = tradeOf(c.trade);
+  var box = el('div', { cls: 'crew' + (F.hl.indexOf('c' + i) >= 0 ? ' hl' : '') });
+  box.appendChild(el('button', { cls: 'x', type: 'button', text: '×', 'aria-label': '刪除這組', on: { click: function () { set(function () { F.crews.splice(i, 1); }); } } }));
+  box.appendChild(el('div', { style: 'padding-right:36px' }, [seg(['自辦', '外包'], c.type, function (v) { set(function () { c.type = v; }); })]));
+  if (c.type === '外包') {
+    var vs = el('select', { style: 'margin-top:8px' }, [el('option', { value: '', text: '選外包廠商…' })]);
+    BOOT.vendors.forEach(function (v) { var o = el('option', { value: v.name, text: v.name }); if (v.name === c.vendor) o.selected = true; vs.appendChild(o); });
+    if (c.vendor && !BOOT.vendors.some(function (v) { return v.name === c.vendor; })) { var o2 = el('option', { value: c.vendor, text: c.vendor }); o2.selected = true; vs.appendChild(o2); }
+    vs.addEventListener('change', function () {
+      set(function () { c.vendor = vs.value; var v = BOOT.vendors.filter(function (x) { return x.name === vs.value; })[0]; if (v && v.trade && !c.trade) c.trade = v.trade; });
+    });
+    box.appendChild(vs);
+  }
+  var ts = el('select', { style: 'margin-top:8px' }, [el('option', { value: '', text: '選工種…' })]);
+  BOOT.trades.forEach(function (x) { var o = el('option', { value: x.code, text: x.code + '　' + x.name }); if (x.code === c.trade) o.selected = true; ts.appendChild(o); });
+  ts.addEventListener('change', function () { set(function () { c.trade = ts.value; }); });
+  box.appendChild(ts);
+  box.appendChild(el('div', { cls: 'flex', style: 'margin-top:8px' }, [
+    el('span', { cls: 'sub', text: (t ? '算入' + t.cls : '請選工種') + (c.plan !== undefined ? '・預定 ' + c.plan + ' 人' : '') }),
+    stepper(Number(c.count) || 0, function (v) { set(function () { c.count = v; }); }, '人')]));
+  return box;
+}
+
+function punchBtn(label, field) {
+  var b = el('button', { cls: 'btn' + (F[field] ? ' ok' : ''), type: 'button' }, [el('span', { text: (F[field] ? '✓ ' : '') + label + '打卡' }), el('small', { text: F[field] || (field === 'leaveAt' && !F.arriveAt ? '先到場打卡' : '記錄時間與位置') })]);
+  if (field === 'leaveAt' && !F.arriveAt) b.disabled = true;
+  b.addEventListener('click', function () {
+    if (F[field] && !confirm('已打過' + label + '卡，要重新打嗎？')) return;
+    b.disabled = true; b.lastChild.textContent = '定位中…';
+    getPos().then(function (pos) {
+      return api('punch', { person: ME, kind: label, dispatchId: F.dispatchId, project: F.project, stationName: F.stationName, lat: pos && pos.lat, lng: pos && pos.lng, acc: pos && pos.acc })
+        .then(function (t) { set(function () { F[field] = t + (pos ? '' : '（無定位）'); }); toast(label + '打卡 ' + t + (pos ? '' : '，但手機沒給定位')); });
+    }).catch(function (e) { b.disabled = false; b.lastChild.textContent = '失敗，再點一次'; toast('打卡失敗：' + e.message); });
+  });
+  return b;
+}
+function getPos() {
+  return new Promise(function (res) {
+    if (!navigator.geolocation) return res(null);
+    var done = false; setTimeout(function () { if (!done) { done = true; res(null); } }, 12000);
+    navigator.geolocation.getCurrentPosition(function (p) { if (!done) { done = true; res({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: p.coords.accuracy }); } },
+      function () { if (!done) { done = true; res(null); } }, { enableHighAccuracy: true, timeout: 11000, maximumAge: 60000 });
+  });
+}
+
+function addPhoto(f, grid) {
+  var img = el('img'), st = el('div', { text: '上傳中…' }), ph = el('div', { cls: 'ph' }, [img, st]);
+  grid.appendChild(ph); F._up = (F._up || 0) + 1;
+  var url = URL.createObjectURL(f); img.src = url;
+  img.onload = function () {
+    var max = 1600, w = img.naturalWidth, h = img.naturalHeight, r = Math.min(1, max / Math.max(w, h));
+    var cv = document.createElement('canvas'); cv.width = Math.round(w * r); cv.height = Math.round(h * r);
+    var cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, cv.width, cv.height);
+    var d = new Date(), stamp = BOOT.today + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + '  ' + F.stationName;
+    var fs = Math.round(cv.width / 32); cx.font = 'bold ' + fs + 'px sans-serif';
+    cx.fillStyle = 'rgba(0,0,0,.5)'; cx.fillRect(0, cv.height - fs * 1.8, cv.width, fs * 1.8);
+    cx.fillStyle = '#fff'; cx.fillText(stamp, fs * .6, cv.height - fs * .6);
+    api('photo', { dataUrl: cv.toDataURL('image/jpeg', .8), person: ME, stationName: F.stationName, idx: F.photos.length + 1 }).then(function (u) {
+      F.photos.push(u); save(); st.textContent = '✓ 已上傳'; F._up--; renderFoot(); refreshMiss();
+    }).catch(function (e) { F._up--; st.textContent = '上傳失敗'; ph.style.outline = '2px solid var(--bad)'; toast('照片上傳失敗：' + e.message); });
+    URL.revokeObjectURL(url);
+  };
+}
+function refreshMiss() { if (F && !F._up) render(); }
+
+/* ---------- 語音 ---------- */
+var REC = { rec: null, stream: null, chunks: [], t0: 0, busy: false, wantStop: false };
+function micReady() { return store('micOK') === true; }
+function enableMic() {
+  return navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) { s.getTracks().forEach(function (t) { t.stop(); }); store('micOK', true); renderFoot(); toast('麥克風已啟用'); })
+    .catch(function (e) { toast('沒有麥克風權限：請到 設定 → Safari → 麥克風 改成允許'); });
+}
+function recStart(e) {
+  e.preventDefault();
+  if (REC.busy || REC.rec) return;
+  REC.wantStop = false;
+  navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+    if (REC.wantStop) { s.getTracks().forEach(function (t) { t.stop(); }); return; }   // 已放開才拿到權限：不錄
+    REC.stream = s; REC.chunks = []; REC.rec = new MediaRecorder(s);
+    REC.rec.ondataavailable = function (ev) { if (ev.data.size) REC.chunks.push(ev.data); };
+    REC.rec.onstop = recDone; REC.rec.start(); REC.t0 = Date.now(); renderFoot();
+  }).catch(function () { store('micOK', false); renderFoot(); toast('沒有麥克風權限'); });
+}
+function recStop(e) { if (e) e.preventDefault(); REC.wantStop = true; if (REC.rec && REC.rec.state === 'recording') REC.rec.stop(); }
+function recDone() {
+  var sec = (Date.now() - REC.t0) / 1000, mime = REC.rec.mimeType;
+  REC.stream.getTracks().forEach(function (t) { t.stop(); });
+  var blob = new Blob(REC.chunks, { type: mime }); REC.rec = null;
+  if (sec < 1) { renderFoot(); return toast('太短了，請按住講久一點'); }
+  REC.busy = true; renderFoot();
+  var fr = new FileReader();
+  fr.onload = function () {
+    var form = { dispatchId: F.dispatchId, stationName: F.stationName, items: (F.allItems || []).map(function (a) { var cur = F.items.filter(function (x) { return x.id === a.id; })[0]; return { id: a.id, name: a.name, unit: a.unit, status: cur ? cur.status : '未列入' }; }),
+      crews: F.crews, machNames: F.machNames, mats: F.matList || [] };
+    api('voice', { dataUrl: fr.result, person: ME, seconds: sec.toFixed(1), form: form }).then(applyPatch)
+      .catch(function (e) { toast('辨識失敗：' + e.message); })
+      .then(function () { REC.busy = false; renderFoot(); });
+  };
+  fr.readAsDataURL(blob);
+}
+function applyPatch(p) {
+  var snap = JSON.stringify({ items: F.items, crews: F.crews, mach: F.mach, mats: F.mats, safety: F.safety, tech: F.tech, memo: F.memo });
+  var ch = [], hl = [];
+  var add = function (k, from, to, h) { if (String(from) !== String(to)) { ch.push({ k: k, from: from === '' || from === undefined ? '（空）' : from, to: to }); hl.push(h); } };
+  p.items.forEach(function (x) {
+    var cur = F.items.filter(function (i) { return i.id === x.id; })[0];
+    if (!cur) { var a = F.allItems.filter(function (i) { return i.id === x.id; })[0]; if (!a) return; cur = { id: a.id, name: a.name, unit: a.unit, qty: a.qty, status: '未列入' }; F.items.push(cur); }
+    add(cur.name, cur.status, x.status, 'it' + x.id); cur.status = x.status;
+  });
+  p.crews.forEach(function (c) {
+    if (c.ref >= 0 && F.crews[c.ref]) { var t = tradeOf(F.crews[c.ref].trade); add((t ? t.name : '工班') + '人數', F.crews[c.ref].count, c.count, 'c' + c.ref); F.crews[c.ref].count = c.count; }
+    else { F.crews.push({ type: c.type, vendor: c.vendor, trade: c.trade, count: c.count }); var t2 = tradeOf(c.trade); add('新增工班 ' + (c.vendor || c.type) + ' ' + (t2 ? t2.name : ''), '', c.count + ' 人', 'c' + (F.crews.length - 1)); }
+  });
+  p.machines.forEach(function (m) { add(F.machNames[m.idx], F.mach[m.idx], m.count, 'm' + m.idx); F.mach[m.idx] = m.count; });
+  p.materials.forEach(function (m) {
+    var def = (F.matList || []).filter(function (x) { return x.name === m.name; })[0];
+    if (!def) { p.unmatched.push('材料：' + m.name + ' ' + m.qty); return; }
+    var cur = F.mats.filter(function (x) { return x.name === m.name; })[0];
+    add(m.name, cur ? cur.qty : '', m.qty, 'mt' + m.name);
+    F.mats = F.mats.filter(function (x) { return x.name !== m.name; }).concat([{ name: m.name, unit: def.unit, qty: m.qty }]);
+  });
+  p.safety.forEach(function (s) { add(BOOT.safety[s.idx], F.safety[s.idx], s.value, 's' + s.idx); F.safety[s.idx] = s.value; });
+  if (p.tech) { add('技術士', techVal(), p.tech, 'tech'); F.tech = p.tech; }
+  if (p.memo) { add('異常／待辦', '', p.memo, 'memo'); F.memo = (F.memo ? F.memo + '\n' : '') + p.memo; }
+  F.snaps.push(snap);
+  F.log.push({ said: p.transcript || '（沒聽清楚）', ch: ch, um: p.unmatched });
+  F.hl = hl; save(); render();
+  if (!ch.length) toast(p.unmatched.length ? '有內容對不到清單，請看上方紅字' : '沒有聽到要改的內容');
+}
+function undo() {
+  var s = F.snaps.pop(); if (!s) return;
+  var o = JSON.parse(s); Object.keys(o).forEach(function (k) { F[k] = o[k]; });
+  F.log.pop(); F.hl = []; save(); render(); toast('已復原上一次語音的修改');
+}
+
+/* ---------- 底部列與送出 ---------- */
+var WARN = false;
+function renderFoot() {
+  if (!F) return;
+  $footIn.innerHTML = '';
+  if (WARN) {
+    var m = missing();
+    $footIn.appendChild(el('div', { cls: 'warn' }, [el('b', { text: '還缺 ' + m.length + ' 項：' }), m.join('、'),
+      el('div', { cls: 'flex', style: 'margin-top:8px' }, [
+        el('button', { cls: 'btn', style: 'min-height:42px', text: '回去補', on: { click: function () { WARN = false; renderFoot(); window.scrollTo(0, 0); } } }),
+        el('button', { cls: 'btn ghost', style: 'min-height:42px', text: '仍要送出', on: { click: function () { WARN = false; doSubmit(); } } })])]));
+  }
+  var mic;
+  if (!micReady()) mic = el('button', { cls: 'mic', type: 'button', on: { click: enableMic } }, [svgMic(), '啟用']);
+  else {
+    mic = el('button', { cls: 'mic' + (REC.rec ? ' rec' : '') + (REC.busy ? ' busy' : ''), type: 'button', 'aria-label': '按住說話' }, [svgMic(), REC.busy ? '辨識中' : (REC.rec ? '錄音中' : '按住說')]);
+    mic.addEventListener('pointerdown', recStart); mic.addEventListener('pointerup', recStop); mic.addEventListener('pointercancel', recStop);
+    mic.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+  var hint = !micReady() ? '第一次使用請先點「啟用」允許麥克風' : REC.busy ? 'AI 辨識中，約 5–10 秒…' : REC.rec ? '放開就送去辨識' : '按住講今天做了什麼、幾個人；講錯就說「剛才講錯…」';
+  $footIn.appendChild(el('div', { cls: 'bar' }, [mic, el('div', { cls: 'hint', text: hint }),
+    el('button', { cls: 'send', type: 'button', text: F.reportedOnce ? '更新' : '送出', on: { click: function () {
+      if (F._up > 0) return toast('照片還在上傳，請稍等');
+      if (REC.busy) return toast('語音還在辨識，請稍等');
+      if (missing().length) { WARN = true; return renderFoot(); }
+      doSubmit();
+    } } })]));
+}
+function svgMic() { var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('width', '26'); s.setAttribute('height', '26'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = '<rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2"/>'; return s; }
+
+function doSubmit() {
+  var r = { dispatchId: F.dispatchId, date: F.date, project: F.project, station: F.station, stationName: F.stationName, person: ME,
+    arriveAt: F.arriveAt, leaveAt: F.leaveAt, items: F.items, crews: F.crews.map(function (c) { return { type: c.type, vendor: c.vendor, trade: c.trade, count: Number(c.count) || 0 }; }),
+    mach: F.mach, mats: F.mats, safety: F.safety, safetyNote: F.safetyNote, tech: techVal(), memo: F.memo, photos: F.photos };
+  $footIn.innerHTML = '<div class="center" style="padding:14px">送出中…</div>';
+  api('submit', { report: r }).then(function (res) {
+    store(F.key, null);
+    var total = crewTotal(); F = null; chrome('現場派工回報', false);
+    $app.innerHTML = '';
+    $app.appendChild(el('div', { cls: 'center' }, [el('div', { style: 'font-size:56px', text: '✅' }), el('div', { cls: 'big', text: res.updated ? '已更新' : '已送出' }),
+      el('div', { cls: 'sub', text: '出工 ' + total + ' 人・編號 ' + res.id }), el('div', { cls: 'sub', style: 'margin-top:12px', text: '今天要修改，再點同一筆派工即可，會更新同一筆。' })]));
+    $app.appendChild(el('button', { cls: 'btn', text: '回今日派工', on: { click: home } }));
+  }).catch(function (e) { toast('送出失敗，資料還在手機上：' + e.message); renderFoot(); });
+}
+
+start();
+</script>
+</body>
+</html>
