@@ -497,7 +497,7 @@ function renderFoot() {
     mic.addEventListener('pointerdown', recStart); mic.addEventListener('pointerup', recStop); mic.addEventListener('pointercancel', recStop);
     mic.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   }
-  var hint = !micReady() ? '第一次使用請先點「啟用」允許麥克風' : REC.busy ? 'AI 辨識中，約 5–10 秒…' : REC.rec ? '放開就送去辨識' : '按住講今天做了什麼、幾個人；講錯就說「剛才講錯…」';
+  var hint = !micReady() ? '第一次使用請先點「啟用」允許麥克風' : REC.busy ? 'AI 辨識中（約 10–30 秒），可以先繼續拍照、點工項' : REC.rec ? '放開就送去辨識' : '按住講今天做了什麼、幾個人；講錯就說「剛才講錯…」';
   $footIn.appendChild(el('div', { cls: 'bar' }, [mic, el('div', { cls: 'hint', text: hint }),
     el('button', { cls: 'send', type: 'button', text: F.reportedOnce ? '更新' : '送出', on: { click: function () {
       if (F._up > 0) return toast('照片還在上傳，請稍等');
