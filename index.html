@@ -518,7 +518,8 @@ function doSubmit() {
     var total = crewTotal(); F = null; chrome('現場派工回報', false);
     $app.innerHTML = '';
     $app.appendChild(el('div', { cls: 'center' }, [el('div', { style: 'font-size:56px', text: '✅' }), el('div', { cls: 'big', text: res.updated ? '已更新' : '已送出' }),
-      el('div', { cls: 'sub', text: '出工 ' + total + ' 人・編號 ' + res.id }), el('div', { cls: 'sub', style: 'margin-top:12px', text: '今天要修改，再點同一筆派工即可，會更新同一筆。' })]));
+      el('div', { cls: 'sub', text: '出工 ' + total + ' 人・編號 ' + res.id }), el('div', { cls: 'sub', style: 'margin-top:12px', text: '今天要修改，再點同一筆派工即可，會更新同一筆。' })]
+      .concat((res.newVendors || []).length ? [el('div', { cls: 'sub', style: 'margin-top:12px', text: '「' + res.newVendors.join('、') + '」還沒在公司廠商清單，已列入「待補建廠商」給採購處理。' })] : [])));
     $app.appendChild(el('button', { cls: 'btn', text: '回今日派工', on: { click: home } }));
   }).catch(function (e) { toast('送出失敗，資料還在手機上：' + e.message); renderFoot(); });
 }
