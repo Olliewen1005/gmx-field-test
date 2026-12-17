@@ -195,7 +195,9 @@ function home() {
   $app.innerHTML = '<div class="center">讀取今日派工…</div>';
   api('day', { date: BOOT.today, window: true }).then(function (list) {
     LIST = list; $app.innerHTML = '';
-    if (canPlan()) $app.appendChild(el('button', { cls: 'btn', style: 'margin-bottom:12px', text: '📋 排派工', on: { click: function () { planHome(); } } }));
+    if (canPlan()) $app.appendChild(el('div', { style: 'display:flex;gap:8px;margin-bottom:12px' }, [
+      el('button', { cls: 'btn', text: '📋 排派工', on: { click: function () { planHome(); } } }),
+      el('button', { cls: 'btn ghost', text: '📤 派工追蹤', on: { click: function () { sentPage(); } } })]));
     var wk = '日一二三四五六', md = function (d) { return d.slice(5).replace('-', '/') + '（' + wk[new Date(d + 'T00:00:00').getDay()] + '）'; };
     var card = function (d) {
       var proj = BOOT.projects.filter(function (p) { return p.code === d.project; })[0];
@@ -621,6 +623,46 @@ function doSubmit() {
   }).catch(function (e) { toast('送出失敗，資料還在手機上：' + e.message); renderFoot(); });
 }
 
+/* ---------- 我派出的工作（派工人看回報狀況） ---------- */
+function sentPage() {
+  chrome('派工追蹤', true); $foot.classList.add('hide'); $app.classList.add('wide');
+  $app.innerHTML = '<div class="center">讀取中…</div>';
+  api('sent').then(function (list) {
+    $app.innerHTML = '';
+    $app.appendChild(el('div', { cls: 'sub', style: 'margin-bottom:8px', text: '過去 7 天到未來 7 天：你派的，以及你負責的專案裡別人（如主管）派的' }));
+    if (!list.length) $app.appendChild(el('div', { cls: 'card' }, [el('div', { cls: 'sub', text: '還沒有派出的工作' })]));
+    list.forEach(function (x) {
+      var st = x.reported ? ['已回報', ' done'] : x.date < BOOT.today ? ['逾期未回報', ''] : x.date > BOOT.today ? ['預定', ' soon'] : ['待回報', ''];
+      var bits = [];
+      if (x.reported) {
+        bits.push('工項 完成 ' + x.done + '／部分 ' + x.part + '／共 ' + x.total);
+        if (x.work && x.work !== '正常') bits.push('⚠ ' + x.work);
+        if (x.incident && x.incident !== '無') bits.push('⚠ 工安：' + x.incident);
+        if (x.reportDate && x.reportDate !== x.date) bits.push('實際施工 ' + x.reportDate);
+      }
+      $app.appendChild(el('button', { cls: 'list', on: { click: function () { if (x.reported) sentDetail(x); else toast('還沒回報'); } } }, [
+        el('div', {}, [el('span', { cls: 'big', text: x.date.slice(5) + '　' + x.stationName + '　' + x.engineer }), el('span', { cls: 'tag' + st[1], text: st[0] })]),
+        el('div', { cls: 'sub', text: (x.by && x.by !== ME ? (x.byExec ? '★ 主管 ' : '') + x.by + ' 派｜' : '') + x.project + (x.note ? '｜' + x.note : '') }),
+        bits.length ? el('div', { cls: 'sub', text: bits.join('・') }) : null]));
+    });
+  }).catch(function (e) { $app.innerHTML = ''; $app.appendChild(el('div', { cls: 'center', text: '讀取失敗：' + e.message })); });
+}
+function sentDetail(x) {
+  var r = x.report || {}; chrome(x.stationName + '　' + x.engineer, true); $foot.classList.add('hide');
+  $app.innerHTML = '';
+  var kv = function (k, v) { return v ? el('div', { cls: 'sub', text: k + '：' + v }) : null; };
+  var w = r.weather || {}, wk = r.work || {}, inc = r.incident || {};
+  $app.appendChild(el('div', { cls: 'card' }, [el('h2', { text: '回報摘要' }),
+    kv('施工日', x.reportDate + (x.reportDate !== x.date ? '（原定 ' + x.date + '）' : '')), kv('到場／離場', (r.arriveAt || '—') + '／' + (r.leaveAt || '—')),
+    kv('天氣', (w.am || '—') + '／' + (w.pm || '—')), kv('施工狀況', (wk.status || '正常') + (wk.reason ? '（' + wk.reason + (wk.note ? '，' + wk.note : '') + '）' : '')),
+    kv('工安', inc.type && inc.type !== '無' ? inc.type + '：' + (inc.note || '') : '無'), kv('備註', r.memo), kv('最後更新', x.reportedAt)]));
+  $app.appendChild(el('div', { cls: 'card' }, [el('h2', { text: '工項' })].concat((r.items || []).map(function (i) { return el('div', { cls: 'dsp' }, [el('span', { text: i.name }), el('span', { cls: 'tag' + (i.status === '完成' ? ' done' : ''), text: i.status })]); }))));
+  $app.appendChild(el('div', { cls: 'card' }, [el('h2', { text: '出工' })].concat((r.crews || []).map(function (c) { return el('div', { cls: 'sub', text: (c.type === '外包' ? c.vendor : '自辦') + '　' + (c.trade || '') + '　' + c.count + ' 人' }); }))));
+  var ph = (r.photos || []).map(function (p) { var u = typeof p === 'string' ? p : p.url || p.view || ''; return u ? el('a', { href: u, target: '_blank', text: '照片', style: 'margin-right:10px' }) : null; });
+  if (ph.length) $app.appendChild(el('div', { cls: 'card' }, [el('h2', { text: '照片 ' + ph.length + ' 張' })].concat(ph)));
+  $app.appendChild(el('button', { cls: 'btn ghost', text: '回清單', on: { click: sentPage } }));
+}
+
 /* ---------- P12 排派工（專案負責人；內業協助） ---------- */
 var PL = null;
 function canPlan() { return !!(BOOT.planProjects || []).length; }
@@ -723,15 +765,17 @@ function draftCard(d, i) {
   box.appendChild(el('button', { cls: 'x', type: 'button', text: '×', 'aria-label': '移除這筆', on: { click: function () { PL.drafts.splice(i, 1); planRender(); } } }));
   box.appendChild(el('div', { cls: 'sub', style: 'margin-bottom:4px', text: (d.id ? '修改中：' + d.id + '・' : '') + '來源：' + (d.src || '手動') }));
   var dt = el('input', { type: 'date', value: d.date || '', min: BOOT.today });
-  dt.addEventListener('change', function () { d.date = dt.value; });
+  dt.addEventListener('change', function () { d.date = dt.value; planRender(); });
   var st = el('select', {}, [el('option', { value: '', text: '選站…' })].concat(PL.b.stations.map(function (s) { var o = el('option', { value: s.code, text: s.name }); if (s.code === d.station) o.selected = true; return o; })));
   st.addEventListener('change', function () { d.station = st.value; d.items = []; planRender(); });
   var opt = function (e) { var o = el('option', { value: e.name, text: e.name }); if (e.name === d.engineer) o.selected = true; return o; };
   var en = el('select', {}, [el('option', { value: '', text: '選工務…' }),
     el('optgroup', { label: '本專案' }, PL.b.engineers.filter(function (e) { return e.team; }).map(opt)),
     el('optgroup', { label: '其他專案支援' }, PL.b.engineers.filter(function (e) { return !e.team; }).map(opt))]);
-  en.addEventListener('change', function () { d.engineer = en.value; });
+  en.addEventListener('change', function () { d.engineer = en.value; planRender(); });
   box.appendChild(el('div', { cls: 'grid3', style: 'padding-right:36px' }, [dt, st, en]));
+  var clash = ((PL.b.busy || {})[d.date + '|' + d.engineer] || []).filter(function (x) { return x.id !== d.id; });
+  if (clash.length) box.appendChild(el('div', { cls: 'warn', style: 'margin-top:6px', text: '⚠ ' + d.engineer + ' 這天已有派工：' + clash.map(function (x) { return x.station + (x.project !== PL.project ? '（' + x.project + '）' : '') + (x.by ? '，' + x.by + ' 派' : ''); }).join('；') }));
   if (d.said) box.appendChild(el('div', { cls: 'sub', style: 'margin-top:6px', text: '原文：「' + d.said + '」' }));
   if (d.station) {
     var list = stItems(d.station);
@@ -809,7 +853,7 @@ function planSave() {
   toast('儲存中…');
   api('planSave', { project: PL.project, person: ME, drafts: drafts }).then(function (r) {
     PL.drafts = []; PL.unmatched = r.skipped; PL.text = '';
-    toast('已派工 ' + r.saved.length + ' 筆' + (r.skipped.length ? '，' + r.skipped.length + ' 筆沒存' : ''));
+    toast('已派工 ' + r.saved.length + ' 筆' + (r.skipped.length ? '，' + r.skipped.length + ' 筆沒存' : '') + (r.notify ? '｜' + r.notify.msg : ''));
     planHome(PL.project);
   }).catch(function (e) { toast('儲存失敗：' + e.message); });
 }
@@ -821,7 +865,7 @@ function existingCard() {
     var asking = PL.cancelAsk === x.id;
     box.appendChild(el('div', { cls: 'dsp' }, [
       el('div', {}, [el('b', { text: x.date.slice(5) + '　' + stName(x.station) + '　' + x.engineer }), el('span', { cls: 'tag' + (x.reported ? ' done' : ''), text: x.reported ? '已回報' : '待回報' }),
-        el('div', { cls: 'sub', text: (names.join('、') || '（未選工項）') + (x.note ? '｜' + x.note : '') + (x.crews.length ? '｜工班 ' + x.crews.length + ' 組' : '') })]),
+        el('div', { cls: 'sub', text: (x.by && x.by !== ME ? x.by + ' 派｜' : '') + (names.join('、') || '（未選工項）') + (x.note ? '｜' + x.note : '') + (x.crews.length ? '｜工班 ' + x.crews.length + ' 組' : '') })]),
       x.reported ? null : el('div', { style: 'display:flex;gap:6px;flex:none' }, [
         el('button', { cls: 'pill', type: 'button', text: '修改', on: { click: function () {
           PL.drafts.push({ src: x.source || '手動', id: x.id, date: x.date, station: x.station, engineer: x.engineer, items: x.items.slice(), note: x.note, crews: JSON.parse(JSON.stringify(x.crews)) });
