@@ -139,13 +139,18 @@ function start() {
     $app.appendChild(el('button', { cls: 'btn', text: '重試', on: { click: start } }));
   });
 }
-$who.addEventListener('click', function () { toast('這台裝置已綁定 ' + ME + '；要換人請洽管理部'); });
+$who.addEventListener('click', function () {   // 測試期（通行碼登入開啟）可切換身分；正式只用 Google 登入時不能換
+  api('config').then(function (cfg) {
+    if (!cfg.testLogin) return toast('這台裝置已綁定 ' + ME + '；要換人請洽管理部');
+    store('tok', null); store('me', null); BOOT = null; PL = null; $app.classList.remove('wide'); login('測試期間可以切換身分');
+  });
+});
 $back.addEventListener('click', function () { home(); });
 
 function chrome(title, form) {
   $title.textContent = title;
   $back.classList.toggle('hide', !form);
-  $who.textContent = ME || ''; $who.classList.toggle('hide', !ME || form);
+  $who.textContent = ME ? ME + ' ⇄' : ''; $who.classList.toggle('hide', !ME || form);
   $foot.classList.toggle('hide', !form);
 }
 
