@@ -24,7 +24,7 @@ header .who{font-size:13px;border:1px solid rgba(255,255,255,.7);background:none
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;border:0;border-radius:12px;background:var(--brand);color:#fff;font-weight:700}
 .btn.ghost{background:#e6e8e3;color:var(--ink)}.btn.ok{background:var(--ok)}.btn:disabled{opacity:.5}
 .list{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px}
-.tag{font-size:12px;padding:2px 8px;border-radius:999px;margin-left:6px;background:var(--warnbg);color:var(--warnink)}.tag.done{background:var(--okbg);color:var(--ok)}
+.tag{font-size:12px;padding:2px 8px;border-radius:999px;margin-left:6px;background:var(--warnbg);color:var(--warnink)}.tag.done{background:var(--okbg);color:var(--ok)}.tag.soon{background:#e8eef7;color:#33507a}
 .seg{display:flex;gap:3px;background:var(--chip);border-radius:10px;padding:3px}
 .seg button{flex:1;min-height:40px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-weight:700;font-size:14px}
 .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
@@ -193,19 +193,25 @@ function login(msg) {
 function home() {
   F = null; PL = null; $app.classList.remove('wide'); chrome('現場派工回報', false);
   $app.innerHTML = '<div class="center">讀取今日派工…</div>';
-  api('day', { person: ME, date: BOOT.today }).then(function (list) {
+  api('day', { date: BOOT.today, window: true }).then(function (list) {
     LIST = list; $app.innerHTML = '';
     if (canPlan()) $app.appendChild(el('button', { cls: 'btn', style: 'margin-bottom:12px', text: '📋 排派工', on: { click: function () { planHome(); } } }));
-    $app.appendChild(el('div', { cls: 'sub', text: BOOT.today + '　今日派工' }));
-    if (!list.length) $app.appendChild(el('div', { cls: 'card' }, [el('div', { cls: 'sub', text: '今天沒有排給你的派工。' })]));
-    list.forEach(function (d) {
+    var wk = '日一二三四五六', md = function (d) { return d.slice(5).replace('-', '/') + '（' + wk[new Date(d + 'T00:00:00').getDay()] + '）'; };
+    var card = function (d) {
       var proj = BOOT.projects.filter(function (p) { return p.code === d.project; })[0];
+      var tag = d.reportedAt ? ['已回報（可修改）', ' done'] : d.date < BOOT.today ? ['延後・待回報', ''] : d.date > BOOT.today ? ['預定 ' + md(d.date), ' soon'] : ['待回報', ''];
       $app.appendChild(el('button', { cls: 'list', on: { click: function () { openForm(d); } } }, [
-        el('div', {}, [el('span', { cls: 'big', text: d.stationName }), el('span', { cls: 'tag' + (d.reportedAt ? ' done' : ''), text: d.reportedAt ? '已回報（可修改）' : '待回報' })]),
+        el('div', {}, [el('span', { cls: 'big', text: d.stationName }), el('span', { cls: 'tag' + tag[1], text: tag[0] })]),
         el('div', { cls: 'sub', text: proj ? proj.name : d.project }),
         el('div', { cls: 'sub', text: '預定工項 ' + d.plannedItems.length + ' 項・工班 ' + d.crews.length + ' 組' + (d.note ? '・交辦：' + d.note : '') })
       ]));
-    });
+    };
+    var late = list.filter(function (d) { return d.date < BOOT.today; }), now = list.filter(function (d) { return d.date === BOOT.today; }), next = list.filter(function (d) { return d.date > BOOT.today; });
+    if (late.length) { $app.appendChild(el('div', { cls: 'sub', text: '之前沒回報（延後做的，做完照樣回報）' })); late.forEach(card); }
+    $app.appendChild(el('div', { cls: 'sub', style: late.length ? 'margin-top:14px' : '', text: md(BOOT.today) + '　今日派工' }));
+    if (!now.length) $app.appendChild(el('div', { cls: 'card' }, [el('div', { cls: 'sub', text: '今天沒有排給你的派工。' })]));
+    now.forEach(card);
+    if (next.length) { $app.appendChild(el('div', { cls: 'sub', style: 'margin-top:14px', text: '接下來 7 天（提前做的話，打開就能回報）' })); next.forEach(card); }
     $app.appendChild(el('div', { style: 'height:6px' }));
     $app.appendChild(el('button', { cls: 'btn ghost', text: '＋ 沒有派工，臨時回報', on: { click: adhoc } }));
   }).catch(function (e) { $app.innerHTML = ''; $app.appendChild(el('div', { cls: 'center', text: '讀取失敗：' + e.message })); });
@@ -236,7 +242,7 @@ function openForm(d) {
   var key = draftKey(d), saved = store(key) || d.saved;
   var byId = {}; d.items.forEach(function (i) { byId[i.id] = i; });
   F = saved ? JSON.parse(JSON.stringify(saved)) : {
-    dispatchId: d.id, date: d.date, project: d.project, station: d.station, stationName: d.stationName, note: d.note,
+    dispatchId: d.id, date: d.saved && d.saved.date || BOOT.today, planned: d.date, project: d.project, station: d.station, stationName: d.stationName, note: d.note,
     items: d.plannedItems.filter(function (id) { return byId[id]; }).map(function (id) { var i = byId[id]; return { id: i.id, name: i.name, unit: i.unit, qty: i.qty, status: '未確認' }; }),
     crews: d.crews.map(function (c) { return { type: c.type, vendor: c.vendor, trade: c.trade, count: c.count, plan: c.count }; }),
     mach: [0, 0, 0], mats: [], safety: ['有', '無新進勞工', '有'], safetyNote: '', tech: '', photos: [], memo: '', arriveAt: '', leaveAt: '', log: [], snaps: []
@@ -293,6 +299,7 @@ function render() {
   });
 
   var head = el('div', { cls: 'card' }, [el('div', { cls: 'big', text: F.stationName }), F.note ? el('div', { cls: 'sub', text: '交辦：' + F.note }) : null,
+    F.planned && F.planned !== F.date ? el('div', { cls: 'warn', style: 'margin-top:6px', text: '原定 ' + F.planned + '，實際施工記在 ' + F.date + '（今天）' }) : null,
     el('div', { cls: 'punch' }, [punchBtn('到場', 'arriveAt'), punchBtn('離場', 'leaveAt')])]);
   $app.appendChild(head);
   $app.appendChild(wxCard());
