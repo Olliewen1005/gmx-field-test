@@ -197,14 +197,13 @@ function home() {
     LIST = list; $app.innerHTML = '';
     if (canPlan()) $app.appendChild(el('div', { style: 'display:flex;gap:8px;margin-bottom:12px' }, [
       el('button', { cls: 'btn', text: '📋 排派工', on: { click: function () { planHome(); } } }),
-      el('button', { cls: 'btn ghost', text: '📤 派工追蹤', on: { click: function () { sentPage(); } } })]));
+      el('button', { cls: 'btn ghost', text: '📤 派工追蹤', on: { click: function () { SENT_PC = ''; sentPage(); } } })]));
     var wk = '日一二三四五六', md = function (d) { return d.slice(5).replace('-', '/') + '（' + wk[new Date(d + 'T00:00:00').getDay()] + '）'; };
     var card = function (d) {
-      var proj = BOOT.projects.filter(function (p) { return p.code === d.project; })[0];
       var tag = d.reportedAt ? ['已回報（可修改）', ' done'] : d.date < BOOT.today ? ['延後・待回報', ''] : d.date > BOOT.today ? ['預定 ' + md(d.date), ' soon'] : ['待回報', ''];
       $app.appendChild(el('button', { cls: 'list', on: { click: function () { openForm(d); } } }, [
         el('div', {}, [el('span', { cls: 'big', text: d.stationName }), el('span', { cls: 'tag' + tag[1], text: tag[0] })]),
-        el('div', { cls: 'sub', text: proj ? proj.name : d.project }),
+        el('div', { cls: 'sub', text: pname(d.project) }),
         el('div', { cls: 'sub', text: '預定工項 ' + d.plannedItems.length + ' 項・工班 ' + d.crews.length + ' 組' + (d.note ? '・交辦：' + d.note : '') })
       ]));
     };
@@ -629,7 +628,14 @@ function sentPage() {
   $app.innerHTML = '<div class="center">讀取中…</div>';
   api('sent').then(function (list) {
     $app.innerHTML = '';
-    $app.appendChild(el('div', { cls: 'sub', style: 'margin-bottom:8px', text: '過去 7 天到未來 7 天：你派的，以及你負責的專案裡別人（如主管）派的' }));
+    var pcs = (BOOT.planProjects || []).slice(); list.forEach(function (x) { if (pcs.indexOf(x.project) < 0) pcs.push(x.project); });
+    if (SENT_PC && pcs.indexOf(SENT_PC) < 0) SENT_PC = '';
+    var fs = el('select', {}, [el('option', { value: '', text: '全部專案（' + list.length + ' 筆）' })].concat(pcs.map(function (pc) {
+      var o = el('option', { value: pc, text: pname(pc) + '（' + list.filter(function (x) { return x.project === pc; }).length + ' 筆）' }); if (pc === SENT_PC) o.selected = true; return o; })));
+    fs.addEventListener('change', function () { SENT_PC = fs.value; sentPage(); });
+    $app.appendChild(fs);
+    $app.appendChild(el('div', { cls: 'sub', style: 'margin:8px 0', text: '過去 7 天到未來 7 天：' + (BOOT.isExec ? '全部專案的派工' : '你派的，以及你負責的專案裡別人（如主管）派的') }));
+    if (SENT_PC) list = list.filter(function (x) { return x.project === SENT_PC; });
     if (!list.length) $app.appendChild(el('div', { cls: 'card' }, [el('div', { cls: 'sub', text: '還沒有派出的工作' })]));
     list.forEach(function (x) {
       var st = x.reported ? ['已回報', ' done'] : x.date < BOOT.today ? ['逾期未回報', ''] : x.date > BOOT.today ? ['預定', ' soon'] : ['待回報', ''];
@@ -642,7 +648,7 @@ function sentPage() {
       }
       $app.appendChild(el('button', { cls: 'list', on: { click: function () { if (x.reported) sentDetail(x); else toast('還沒回報'); } } }, [
         el('div', {}, [el('span', { cls: 'big', text: x.date.slice(5) + '　' + x.stationName + '　' + x.engineer }), el('span', { cls: 'tag' + st[1], text: st[0] })]),
-        el('div', { cls: 'sub', text: (x.by && x.by !== ME ? (x.byExec ? '★ 主管 ' : '') + x.by + ' 派｜' : '') + x.project + (x.note ? '｜' + x.note : '') }),
+        el('div', { cls: 'sub', text: (x.by && x.by !== ME ? (x.byExec ? '★ 主管 ' : '') + x.by + ' 派｜' : '') + pname(x.project) + (x.note ? '｜' + x.note : '') }),
         bits.length ? el('div', { cls: 'sub', text: bits.join('・') }) : null]));
     });
   }).catch(function (e) { $app.innerHTML = ''; $app.appendChild(el('div', { cls: 'center', text: '讀取失敗：' + e.message })); });
@@ -664,7 +670,13 @@ function sentDetail(x) {
 }
 
 /* ---------- P12 排派工（專案負責人；內業協助） ---------- */
-var PL = null;
+var PL = null, SENT_PC = '';
+function wideScreen() { return window.innerWidth >= 700; }
+/** 專案顯示名稱：手機用簡稱，電腦用「代碼 全名」 */
+function pname(code) {
+  var p = BOOT.projects.filter(function (x) { return x.code === code; })[0];
+  return !p ? code : wideScreen() ? p.code + '　' + p.name : p.short || p.code;
+}
 function canPlan() { return !!(BOOT.planProjects || []).length; }
 function planHome(project) {
   project = project || (PL && PL.project) || BOOT.planProjects[0];
@@ -681,11 +693,12 @@ function stItems(code) { return PL.b.items[code] || []; }
 function planRender() {
   var y = window.scrollY; $app.innerHTML = '';
   var mine = BOOT.projects.filter(function (p) { return BOOT.planProjects.indexOf(p.code) >= 0; });
-  if (mine.length > 1) {
-    var ps = el('select', {}, mine.map(function (p) { var o = el('option', { value: p.code, text: p.name }); if (p.code === PL.project) o.selected = true; return o; }));
-    ps.addEventListener('change', function () { PL = null; planHome(ps.value); });
-    $app.appendChild(ps);
-  }
+  var ps = el('select', {}, mine.map(function (p) {
+    var st = (BOOT.planStats || {})[p.code], t = pname(p.code);
+    if (wideScreen() && st) t += '　今天派工 ' + st.today + ' 筆／未回報 ' + st.open + ' 筆';
+    var o = el('option', { value: p.code, text: t }); if (p.code === PL.project) o.selected = true; return o; }));
+  ps.addEventListener('change', function () { PL = null; planHome(ps.value); });
+  $app.appendChild(ps);
   $app.appendChild(importCard());
   if (PL.unmatched.length) {
     var um = el('div', { cls: 'warn', style: 'margin-top:12px' }, [el('b', { text: '對不到清單，請自己補：' })]);
