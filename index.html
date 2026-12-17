@@ -209,7 +209,13 @@ function openForm(d) {
   F.reportedOnce = !!d.reportedAt;
   F.key = key; F.allItems = d.items; F.machNames = d.mach; F.matList = d.mats; F.hl = [];
   F.log = F.log || []; F.snaps = F.snaps || [];
+  F.weather = F.weather || {}; F.work = F.work || { status: '正常', reason: '', note: '' }; F.incident = F.incident || { type: '無', note: '' };
+  F.wxAuto = F.wxAuto || {};
   render();
+  api('weather', { project: F.project, station: F.station, date: F.date }).then(function (w) {
+    if (!F || F.key !== key) return;
+    F.wxAuto = w || {}; save(); render();
+  }).catch(function () {});
 }
 function save() { if (!F) return; var c = Object.assign({}, F); delete c.allItems; delete c.matList; delete c.hl; delete c._up; store(F.key, c); }
 function set(fn) { fn(); F.hl = []; save(); render(); }
@@ -218,14 +224,16 @@ function techAuto() { return F.crews.some(function (c) { var t = tradeOf(c.trade
 function techVal() { return F.tech || techAuto(); }
 function crewTotal() { return F.crews.reduce(function (s, c) { return s + (Number(c.count) || 0); }, 0); }
 function missing() {
-  var m = [];
+  var m = [], off = F.work.status === '全天停工';   // 全天停工：工項、人數、照片不必填
   if (!F.arriveAt) m.push('到場打卡');
   var p = F.items.filter(function (i) { return i.status === '未確認'; }).length;
-  if (!F.items.length) m.push('至少一個工項');
-  if (p) m.push('工項還有 ' + p + ' 項未確認');
-  if (!crewTotal()) m.push('出工人數');
+  if (!off && !F.items.length) m.push('至少一個工項');
+  if (!off && p) m.push('工項還有 ' + p + ' 項未確認');
+  if (!off && !crewTotal()) m.push('出工人數');
   F.crews.forEach(function (c) { if (Number(c.count) > 0 && !c.trade) m.push('工班「' + (c.vendor || c.type) + '」請選工種'); });
-  if (!F.photos.length) m.push('現場照片（至少 1 張）');
+  if (!off && !F.photos.length) m.push('現場照片（至少 1 張）');
+  if (F.work.status !== '正常' && !F.work.reason) m.push('停工原因');
+  if (F.incident.type !== '無' && !F.incident.note.trim()) m.push('工安事件請寫經過');
   F.safety.forEach(function (v, i) { if (v === '無' && !F.safetyNote.trim()) m.push('「' + BOOT.safety[i] + '」為無，請寫原因'); });
   return m;
 }
@@ -252,6 +260,7 @@ function render() {
   var head = el('div', { cls: 'card' }, [el('div', { cls: 'big', text: F.stationName }), F.note ? el('div', { cls: 'sub', text: '交辦：' + F.note }) : null,
     el('div', { cls: 'punch' }, [punchBtn('到場', 'arriveAt'), punchBtn('離場', 'leaveAt')])]);
   $app.appendChild(head);
+  $app.appendChild(wxCard());
 
   var it = el('div', { cls: 'card' }, [el('h2', { text: '今日工項' })]);
   F.items.forEach(function (x, i) {
@@ -311,6 +320,14 @@ function render() {
   sc.appendChild(el('div', { cls: 'row' + (F.hl.indexOf('tech') >= 0 ? ' hl' : '') }, [el('div', { cls: 'nm', text: '需設技術士的專業工程' }),
     el('div', { cls: 'meta', text: F.tech ? '已手動設定' : '依今日工種自動判斷，可改' }),
     seg(['有', '無'], techVal(), function (v) { set(function () { F.tech = v; }); })]));
+  sc.appendChild(el('div', { cls: 'row' + (F.hl.indexOf('inc') >= 0 ? ' hl' : '') }, [el('div', { cls: 'nm', text: '工安事件', style: 'margin-bottom:6px' }),
+    seg(BOOT.incident, F.incident.type, function (v) { set(function () { F.incident.type = v; }); })]));
+  if (F.incident.type !== '無') {
+    var inn = el('input', { type: 'text', placeholder: '經過（誰、怎麼了、處理情形）' }); inn.value = F.incident.note;
+    inn.addEventListener('input', function () { F.incident.note = inn.value; save(); });
+    sc.appendChild(inn);
+    if (F.incident.type === '受傷') sc.appendChild(el('div', { cls: 'sub', style: 'color:var(--bad);margin-top:6px', text: '送出後會立即 email 通知專案負責人與公司高層' }));
+  }
   $app.appendChild(sc);
 
   var grid = el('div', { cls: 'photos' });
@@ -327,6 +344,28 @@ function render() {
   window.scrollTo(0, y);
 }
 
+function wxCard() {
+  var box = el('div', { cls: 'card' }, [el('h2', { text: '天氣與施工狀況' })]);
+  [['am', '上午'], ['pm', '下午']].forEach(function (x) {
+    var k = x[0], man = F.weather[k], auto = F.wxAuto[k];
+    box.appendChild(el('div', { cls: 'row' + (F.hl.indexOf('wx' + k) >= 0 ? ' hl' : '') }, [
+      el('div', { cls: 'flex' }, [el('span', { cls: 'nm', text: x[1] }),
+        man ? el('button', { cls: 'pill', type: 'button', text: '改回自動', on: { click: function () { set(function () { delete F.weather[k]; }); } } })
+          : el('span', { cls: 'meta', text: auto ? '依' + F.wxAuto.src + '自動帶入' : '還沒有氣象資料，可自己點選' })]),
+      seg(BOOT.wx, man || auto || '', function (v) { set(function () { F.weather[k] = v; }); })]));
+  });
+  box.appendChild(el('div', { cls: 'row' + (F.hl.indexOf('work') >= 0 ? ' hl' : '') }, [el('div', { cls: 'nm', text: '施工狀況', style: 'margin-bottom:6px' }),
+    seg(BOOT.workStatus, F.work.status, function (v) { set(function () { F.work.status = v; if (v === '正常') { F.work.reason = ''; F.work.note = ''; } }); })]));
+  if (F.work.status !== '正常') {
+    box.appendChild(el('div', { cls: 'row' }, [el('div', { cls: 'sub', text: '停工原因', style: 'margin-bottom:6px' }),
+      seg(BOOT.stopReasons, F.work.reason, function (v) { set(function () { F.work.reason = v; }); })]));
+    var wn = el('input', { type: 'text', placeholder: '補充說明（例如：14:00 後停工）' }); wn.value = F.work.note;
+    wn.addEventListener('input', function () { F.work.note = wn.value; save(); });
+    box.appendChild(wn);
+    if (F.work.status === '全天停工') box.appendChild(el('div', { cls: 'sub', style: 'margin-top:6px', text: '全天停工：工項、人數、照片可不填；送出後會 email 通知專案負責人' }));
+  }
+  return box;
+}
 function crewCard(c, i) {
   var t = tradeOf(c.trade);
   var box = el('div', { cls: 'crew' + (F.hl.indexOf('c' + i) >= 0 ? ' hl' : '') });
@@ -444,7 +483,7 @@ function recDone() {
   fr.readAsDataURL(blob);
 }
 function applyPatch(p) {
-  var snap = JSON.stringify({ items: F.items, crews: F.crews, mach: F.mach, mats: F.mats, safety: F.safety, tech: F.tech, memo: F.memo });
+  var snap = JSON.stringify({ items: F.items, crews: F.crews, mach: F.mach, mats: F.mats, safety: F.safety, tech: F.tech, memo: F.memo, weather: F.weather, work: F.work, incident: F.incident });
   var ch = [], hl = [];
   var add = function (k, from, to, h) { if (String(from) !== String(to)) { ch.push({ k: k, from: from === '' || from === undefined ? '（空）' : from, to: to }); hl.push(h); } };
   p.items.forEach(function (x) {
@@ -466,6 +505,17 @@ function applyPatch(p) {
   });
   p.safety.forEach(function (s) { add(BOOT.safety[s.idx], F.safety[s.idx], s.value, 's' + s.idx); F.safety[s.idx] = s.value; });
   if (p.tech) { add('技術士', techVal(), p.tech, 'tech'); F.tech = p.tech; }
+  [['am', '上午天氣'], ['pm', '下午天氣']].forEach(function (x) {
+    var v = (p.weather || {})[x[0]]; if (!v) return;
+    add(x[1], F.weather[x[0]] || F.wxAuto[x[0]] || '', v, 'wx' + x[0]); F.weather[x[0]] = v;
+  });
+  var pw = p.work || {};
+  if (pw.status) {
+    add('施工狀況', F.work.status, pw.status + (pw.reason ? '（' + pw.reason + '）' : ''), 'work');
+    F.work = { status: pw.status, reason: pw.status === '正常' ? '' : (pw.reason || F.work.reason), note: pw.status === '正常' ? '' : (pw.note || F.work.note) };
+  }
+  var pi = p.incident || {};
+  if (pi.type) { add('工安事件', F.incident.type, pi.type, 'inc'); F.incident = { type: pi.type, note: pi.type === '無' ? '' : (pi.note || F.incident.note) }; }
   if (p.memo) { add('異常／待辦', '', p.memo, 'memo'); F.memo = (F.memo ? F.memo + '\n' : '') + p.memo; }
   F.snaps.push(snap);
   F.log.push({ said: p.transcript || '（沒聽清楚）', ch: ch, um: p.unmatched });
@@ -511,7 +561,8 @@ function svgMic() { var s = document.createElementNS('http://www.w3.org/2000/svg
 function doSubmit() {
   var r = { dispatchId: F.dispatchId, date: F.date, project: F.project, station: F.station, stationName: F.stationName, person: ME,
     arriveAt: F.arriveAt, leaveAt: F.leaveAt, items: F.items, crews: F.crews.map(function (c) { return { type: c.type, vendor: c.vendor, trade: c.trade, count: Number(c.count) || 0 }; }),
-    mach: F.mach, mats: F.mats, safety: F.safety, safetyNote: F.safetyNote, tech: techVal(), memo: F.memo, photos: F.photos };
+    mach: F.mach, mats: F.mats, safety: F.safety, safetyNote: F.safetyNote, tech: techVal(), memo: F.memo, photos: F.photos,
+    weather: F.weather, work: F.work, incident: F.incident };
   $footIn.innerHTML = '<div class="center" style="padding:14px">送出中…</div>';
   api('submit', { report: r }).then(function (res) {
     store(F.key, null);
@@ -519,6 +570,10 @@ function doSubmit() {
     $app.innerHTML = '';
     $app.appendChild(el('div', { cls: 'center' }, [el('div', { style: 'font-size:56px', text: '✅' }), el('div', { cls: 'big', text: res.updated ? '已更新' : '已送出' }),
       el('div', { cls: 'sub', text: '出工 ' + total + ' 人・編號 ' + res.id }), el('div', { cls: 'sub', style: 'margin-top:12px', text: '今天要修改，再點同一筆派工即可，會更新同一筆。' })]
+      .concat((res.notify || []).map(function (n) {
+        var w = n.event === '受傷' ? '工安事件' : '全天停工';
+        return el('div', { cls: 'sub', style: 'margin-top:12px' + (n.ok ? '' : ';color:var(--bad)'), text: n.ok ? w + '已 email 通知：' + n.to.join('、') : w + '沒有寄出通知（' + n.msg + '），請直接打電話給專案負責人。' });
+      }))
       .concat((res.newVendors || []).length ? [el('div', { cls: 'sub', style: 'margin-top:12px', text: '「' + res.newVendors.join('、') + '」還沒在公司廠商清單，已列入「待補建廠商」給採購處理。' })] : [])));
     $app.appendChild(el('button', { cls: 'btn', text: '回今日派工', on: { click: home } }));
   }).catch(function (e) { toast('送出失敗，資料還在手機上：' + e.message); renderFoot(); });
