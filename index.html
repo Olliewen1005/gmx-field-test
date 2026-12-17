@@ -57,7 +57,7 @@ textarea{min-height:70px;resize:vertical}
 .foot{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 14px calc(12px + env(safe-area-inset-bottom))}
 .foot .in{max-width:532px;margin:0 auto}
 .bar{display:flex;align-items:center;gap:12px}
-.mic{flex:none;width:72px;height:72px;border-radius:50%;border:0;background:var(--accent);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;font-weight:700;touch-action:none}
+.mic{flex:none;width:72px;height:72px;border-radius:50%;border:0;background:var(--accent);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;font-weight:700;touch-action:none;-webkit-touch-callout:none}
 .mic.rec{background:var(--bad);color:#fff;box-shadow:0 0 0 8px rgba(180,55,47,.2)}
 .mic.busy{opacity:.6}
 .hint{flex:1;font-size:12px;color:var(--muted);line-height:1.5}
@@ -495,10 +495,12 @@ function recStart(e) {
   REC.wantStop = false; REC.peak = 0;
   try { REC.ac = REC.ac || new (window.AudioContext || window.webkitAudioContext)(); REC.ac.resume(); } catch (er) { REC.ac = null; }   // 要在按下的當下建立（iPhone 規定）
   navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
-    if (REC.wantStop) { s.getTracks().forEach(function (t) { t.stop(); }); return; }   // 已放開才拿到權限：不錄
+    if (REC.wantStop) { s.getTracks().forEach(function (t) { t.stop(); }); return toast('麥克風已允許，請再按住一次說話'); }   // 已放開才拿到權限（例如剛按完允許）：不錄
     REC.stream = s; REC.chunks = []; REC.rec = new MediaRecorder(s);
     REC.rec.ondataavailable = function (ev) { if (ev.data.size) REC.chunks.push(ev.data); };
-    REC.rec.onstop = recDone; REC.rec.start(); REC.t0 = Date.now(); renderFoot();
+    REC.rec.onstop = recDone; REC.rec.start(); REC.t0 = Date.now();
+    var m = document.querySelector('.mic'), h = document.querySelector('.hint');   // 原地改按鈕，不重畫：iPhone 按著時元素被換掉會收不到放開
+    if (m) { m.classList.add('rec'); m.lastChild.textContent = '錄音中'; } if (h) h.textContent = '放開就送去辨識';
     if (REC.ac) {   // 量音量：整段都沒聲音就不上傳（避免 AI 對著靜音編內容）
       var an = REC.ac.createAnalyser(), buf = new Float32Array(1024);
       REC.ac.createMediaStreamSource(s).connect(an);
@@ -506,6 +508,7 @@ function recStart(e) {
     }
   }).catch(function () { store('micOK', false); renderFoot(); toast('沒有麥克風權限'); });
 }
+window.addEventListener('pointerup', function () { if (REC.rec) recStop(); });   // 保險：放開時手指不在按鈕上也要停
 function recStop(e) { if (e) e.preventDefault(); REC.wantStop = true; if (REC.rec && REC.rec.state === 'recording') REC.rec.stop(); }
 function recDone() {
   var sec = (Date.now() - REC.t0) / 1000, mime = REC.rec.mimeType;
