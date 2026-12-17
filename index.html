@@ -88,9 +88,12 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbwjCo_B1AgH-eQ0XLTg9gClBG
 /* ---------- 共用 ---------- */
 function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
 function api(action, args) {
-  return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ pass: store('pass'), action: action, args: args || {} }) })
+  return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: store('tok'), action: action, args: args || {} }) })
     .then(function (r) { return r.json(); })
-    .then(function (r) { if (!r.ok) throw new Error(r.error); return r.data; });
+    .then(function (r) {
+      if (r.code === 'LOGIN') { store('tok', null); store('me', null); ME = null; login('登入已失效，請重新登入'); throw new Error('請重新登入'); }
+      if (!r.ok) throw new Error(r.error); return r.data;
+    });
 }
 function el(tag, a, kids) {
   var n = document.createElement(tag);
@@ -124,45 +127,61 @@ var $who = document.getElementById('who'), $back = document.getElementById('back
 var BOOT = null, ME = store('me'), F = null, LIST = [];
 var tradeOf = function (code) { return (BOOT.trades || []).filter(function (t) { return t.code === code; })[0]; };
 
-/* ---------- 啟動 ---------- */
+/* ---------- 啟動與登入（一台裝置綁定一個人，不能自己切換） ---------- */
 function start() {
-  if (!store('pass')) return login();
+  if (!store('tok')) return login();
   $app.innerHTML = '<div class="center">載入中…</div>';
   api('boot').then(function (b) {
-    BOOT = b;
-    if (ME && b.people.indexOf(ME) < 0) ME = null;
-    ME ? home() : pickMe();
+    BOOT = b; ME = b.me; store('me', ME); home();
   }).catch(function (e) {
-    if (/通行碼/.test(e.message)) { store('pass', null); return login('通行碼錯誤，請重新輸入'); }
+    if (/重新登入/.test(e.message)) return;
     $app.innerHTML = ''; $app.appendChild(el('div', { cls: 'center', text: '載入失敗：' + e.message }));
     $app.appendChild(el('button', { cls: 'btn', text: '重試', on: { click: start } }));
   });
 }
-$who.addEventListener('click', function () { if (confirm('要切換人員嗎？')) pickMe(); });
+$who.addEventListener('click', function () { toast('這台裝置已綁定 ' + ME + '；要換人請洽管理部'); });
 $back.addEventListener('click', function () { home(); });
 
 function chrome(title, form) {
   $title.textContent = title;
   $back.classList.toggle('hide', !form);
-  $who.textContent = ME ? ME + ' ▾' : ''; $who.classList.toggle('hide', !ME || form);
+  $who.textContent = ME || ''; $who.classList.toggle('hide', !ME || form);
   $foot.classList.toggle('hide', !form);
 }
 
-function login(msg) {
-  chrome('現場派工回報', false);
-  var inp = el('input', { type: 'password', inputmode: 'numeric', placeholder: '6 位數通行碼', autocomplete: 'off' });
-  $app.innerHTML = '';
-  $app.appendChild(el('div', { cls: 'card' }, [el('div', { cls: 'big', text: '輸入通行碼' }), el('div', { cls: 'sub', text: msg || '測試期間使用，只要輸入一次' }), el('div', { style: 'height:10px' }), inp,
-    el('div', { style: 'height:10px' }), el('button', { cls: 'btn', text: '確定', on: { click: function () { store('pass', inp.value.trim()); start(); } } })]));
+function bind(args) {
+  args.device = navigator.userAgent;
+  api('login', args).then(function (r) { store('tok', r.token); store('pass', null); ME = r.name; start(); })
+    .catch(function (e) { login(e.message); });
 }
-
-function pickMe() {
-  chrome('你是哪一位？', false);
-  $app.innerHTML = '';
-  $app.appendChild(el('div', { cls: 'sub', text: '只要選一次，這支手機會記住。' }));
-  BOOT.people.forEach(function (p) {
-    $app.appendChild(el('button', { cls: 'list', on: { click: function () { ME = p; store('me', p); home(); } } }, [el('span', { cls: 'big', text: p })]));
-  });
+function login(msg) {
+  ME = null; chrome('現場派工回報', false);
+  $app.innerHTML = '<div class="center">讀取登入方式…</div>';
+  api('config').then(function (cfg) {
+    $app.innerHTML = '';
+    var card = el('div', { cls: 'card' }, [el('div', { cls: 'big', text: '第一次使用：登入' }),
+      el('div', { cls: 'sub', text: msg || '只要登入一次，這台裝置就會記住你。' })]);
+    $app.appendChild(card);
+    if (cfg.googleClientId) {
+      var g = el('div', { id: 'gbtn', style: 'margin-top:12px' }); card.appendChild(g);
+      var go = function () {
+        google.accounts.id.initialize({ client_id: cfg.googleClientId, hd: 'gearmax.com.tw', callback: function (r) { $app.innerHTML = '<div class="center">登入中…</div>'; bind({ method: 'google', idToken: r.credential }); } });
+        google.accounts.id.renderButton(g, { theme: 'outline', size: 'large', text: 'signin_with', locale: 'zh-TW' });
+      };
+      if (window.google && google.accounts) go(); else { var sc = el('script', { src: 'https://accounts.google.com/gsi/client' }); sc.onload = go; document.head.appendChild(sc); }
+    }
+    if (cfg.testLogin) {
+      var inp = el('input', { type: 'password', inputmode: 'numeric', placeholder: '測試通行碼', autocomplete: 'off' });
+      var t = el('div', { style: 'margin-top:14px' }, [el('div', { cls: 'sub', text: '測試期間：輸入通行碼後選擇身分' }), inp,
+        el('button', { cls: 'btn ghost', style: 'margin-top:8px', type: 'button', text: '下一步', on: { click: function () {
+          api('testPeople', { pass: inp.value.trim() }).then(function (people) {
+            t.innerHTML = ''; t.appendChild(el('div', { cls: 'sub', text: '選好之後這台裝置就固定是這個人' }));
+            people.forEach(function (p) { t.appendChild(el('button', { cls: 'list', type: 'button', on: { click: function () { bind({ method: 'test', pass: inp.value.trim(), name: p }); } } }, [el('span', { cls: 'big', text: p })])); });
+          }).catch(function (e) { toast(e.message); });
+        } } })]);
+      card.appendChild(t);
+    }
+  }).catch(function (e) { $app.innerHTML = ''; $app.appendChild(el('div', { cls: 'center', text: '連不上系統：' + e.message })); });
 }
 
 /* ---------- 今日派工 ---------- */
@@ -592,9 +611,9 @@ function doSubmit() {
 
 /* ---------- P12 排派工（專案負責人；內業協助） ---------- */
 var PL = null;
-function canPlan() { var r = (BOOT.roles || {})[ME] || ''; return /專案負責人|內業/.test(r); }
+function canPlan() { return !!(BOOT.planProjects || []).length; }
 function planHome(project) {
-  project = project || (PL && PL.project) || (BOOT.projects[0] || {}).code;
+  project = project || (PL && PL.project) || BOOT.planProjects[0];
   chrome('排派工', true); $foot.classList.add('hide'); $app.classList.add('wide');
   $app.innerHTML = '<div class="center">讀取專案資料…</div>';
   api('planBoot', { project: project }).then(function (b) {
@@ -607,8 +626,9 @@ function stName(code) { var s = PL.b.stations.filter(function (x) { return x.cod
 function stItems(code) { return PL.b.items[code] || []; }
 function planRender() {
   var y = window.scrollY; $app.innerHTML = '';
-  if (BOOT.projects.length > 1) {
-    var ps = el('select', {}, BOOT.projects.map(function (p) { var o = el('option', { value: p.code, text: p.name }); if (p.code === PL.project) o.selected = true; return o; }));
+  var mine = BOOT.projects.filter(function (p) { return BOOT.planProjects.indexOf(p.code) >= 0; });
+  if (mine.length > 1) {
+    var ps = el('select', {}, mine.map(function (p) { var o = el('option', { value: p.code, text: p.name }); if (p.code === PL.project) o.selected = true; return o; }));
     ps.addEventListener('change', function () { PL = null; planHome(ps.value); });
     $app.appendChild(ps);
   }
@@ -639,14 +659,15 @@ function importCard() {
   var tabs = el('div', { cls: 'tabs' });
   ['貼上文字', '上傳檔案', '錄音', 'MME 紀要'].forEach(function (t) { tabs.appendChild(el('button', { type: 'button', cls: PL.tab === t ? 'on' : '', text: t, on: { click: function () { PL.tab = t; planRender(); } } })); });
   box.appendChild(tabs);
+  if (PL.err) box.appendChild(el('div', { cls: 'warn', style: 'margin-bottom:10px', text: PL.err }));
   var go = function (args, label) {
-    if (PL.busy) return; PL.busy = true; planRender(); toast('解析中，約 10–30 秒…');
+    if (PL.busy) return; PL.busy = true; PL.err = ''; planRender(); toast('解析中，約 10–60 秒…');
     args.project = PL.project; args.person = ME;
     api('planParse', args).then(function (r) {
       r.drafts.forEach(function (d) { d.src = r.source || label; PL.drafts.push(d); });
       PL.unmatched = r.unmatched; PL.source = r.source || label;
       toast(r.drafts.length ? '解析出 ' + r.drafts.length + ' 筆，請確認' : '沒有找到派工內容');
-    }).catch(function (e) { toast('解析失敗：' + e.message); }).then(function () { PL.busy = false; planRender(); });
+    }).catch(function (e) { PL.err = '解析失敗：' + e.message + '。可以稍後再試，或直接「＋手動新增一筆」。'; }).then(function () { PL.busy = false; planRender(); });
   };
   if (PL.tab === '貼上文字') {
     var ta = el('textarea', { placeholder: '貼上會議紀錄、LINE 工作安排…\n例：明天中興站緩衝啟動器更新 2 組，翰忠去，天迅 2 人', style: 'min-height:120px' }); ta.value = PL.text;
@@ -693,7 +714,10 @@ function draftCard(d, i) {
   dt.addEventListener('change', function () { d.date = dt.value; });
   var st = el('select', {}, [el('option', { value: '', text: '選站…' })].concat(PL.b.stations.map(function (s) { var o = el('option', { value: s.code, text: s.name }); if (s.code === d.station) o.selected = true; return o; })));
   st.addEventListener('change', function () { d.station = st.value; d.items = []; planRender(); });
-  var en = el('select', {}, [el('option', { value: '', text: '選工務…' })].concat(PL.b.engineers.map(function (n) { var o = el('option', { value: n, text: n }); if (n === d.engineer) o.selected = true; return o; })));
+  var opt = function (e) { var o = el('option', { value: e.name, text: e.name }); if (e.name === d.engineer) o.selected = true; return o; };
+  var en = el('select', {}, [el('option', { value: '', text: '選工務…' }),
+    el('optgroup', { label: '本專案' }, PL.b.engineers.filter(function (e) { return e.team; }).map(opt)),
+    el('optgroup', { label: '其他專案支援' }, PL.b.engineers.filter(function (e) { return !e.team; }).map(opt))]);
   en.addEventListener('change', function () { d.engineer = en.value; });
   box.appendChild(el('div', { cls: 'grid3', style: 'padding-right:36px' }, [dt, st, en]));
   if (d.said) box.appendChild(el('div', { cls: 'sub', style: 'margin-top:6px', text: '原文：「' + d.said + '」' }));
