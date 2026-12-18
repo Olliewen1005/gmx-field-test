@@ -30,7 +30,8 @@ header .who{font-size:13px;border:1px solid rgba(255,255,255,.7);background:none
 .note{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--gmx);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px}.note button{border:0;background:none;color:var(--muted);font-size:18px;width:36px;height:36px;flex:none}.note .go{flex:1;text-align:left;font-size:14px;width:auto;height:auto;color:var(--ink);font-weight:700;padding:0}
 .btn.ghost{background:#e7e9e3;color:var(--ink)}.btn.ok{background:var(--ok);color:#fff}.btn:disabled{opacity:.5}
 .list{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--gmx);border-radius:14px;padding:14px;margin-top:10px}
-.tag{font-size:12px;padding:2px 8px;border-radius:999px;margin-left:6px;white-space:nowrap;display:inline-block;background:var(--warnbg);color:var(--warnink)}.tag.done{background:var(--okbg);color:var(--ok)}.tag.soon{background:#eceee8;color:#3e3d3b}.tag.bad{background:#fdecea;color:var(--bad)}.tag.exec{background:var(--brand);color:#fff;margin:0 6px 0 0}
+.tag{font-size:12px;padding:2px 8px;border-radius:999px;margin-left:6px;white-space:nowrap;display:inline-block;background:var(--warnbg);color:var(--warnink)}.tag.done{background:var(--okbg);color:var(--ok)}.tag.soon{background:#eceee8;color:#3e3d3b}.tag.bad{background:#fdecea;color:var(--bad)}.ptag{display:inline-block;font-size:12px;font-weight:700;color:#fff;background:var(--ok);border-radius:6px;padding:1px 8px;margin-bottom:6px}
+.tag.exec{background:var(--brand);color:#fff;margin:0 6px 0 0}
 .seg{display:flex;gap:3px;background:var(--chip);border-radius:10px;padding:3px}
 .seg button{flex:1;min-height:40px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-weight:700;font-size:14px}
 .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
@@ -484,8 +485,12 @@ function punchBtn(label, field) {
     if (F[field] && !confirm('已打過' + label + '卡，要重新打嗎？')) return;
     b.disabled = true; b.lastChild.textContent = '定位中…';
     getPos().then(function (pos) {
-      return api('punch', { person: ME, kind: label, dispatchId: F.dispatchId, project: F.project, stationName: F.stationName, lat: pos && pos.lat, lng: pos && pos.lng, acc: pos && pos.acc })
-        .then(function (t) { set(function () { F[field] = t + (pos ? '' : '（無定位）'); }); toast(label + '打卡 ' + t + (pos ? '' : '，但手機沒給定位')); });
+      return api('punch', { person: ME, kind: label, dispatchId: F.dispatchId, project: F.project, station: F.station, stationName: F.stationName, lat: pos && pos.lat, lng: pos && pos.lng, acc: pos && pos.acc })
+        .then(function (r) {
+          var far = r.far ? '（離' + F.stationName + ' ' + (r.dist >= 1000 ? (r.dist / 1000).toFixed(1) + ' 公里' : r.dist + ' 公尺') + '，不在現場）' : '';
+          set(function () { F[field] = r.time + (pos ? far : '（無定位）'); });
+          toast(far ? label + '打卡 ' + r.time + far + '，已記錄，負責人會看到' : label + '打卡 ' + r.time + (pos ? '' : '，但手機沒給定位'));
+        });
     }).catch(function (e) { b.disabled = false; b.lastChild.textContent = '失敗，再點一次'; toast('打卡失敗：' + e.message); });
   });
   return b;
@@ -688,6 +693,7 @@ function sentPage() {
         if (x.reportDate && x.reportDate !== x.date) bits.push('實際施工 ' + x.reportDate);
       }
       $app.appendChild(el('button', { cls: 'list', on: { click: function () { if (x.reported) sentDetail(x); else toast('還沒回報'); } } }, [
+        SENT_PC ? null : el('div', { cls: 'ptag', text: pname(x.project) }),
         el('div', {}, [el('span', { cls: 'big', text: md(x.date) + '　' + x.stationName + '　' + x.engineer }), el('span', { cls: 'tag' + st[1], text: st[0] })]),
         el('div', { cls: 'sub' }, [x.byExec ? el('span', { cls: 'tag exec', text: '主管指派' }) : null, (x.by && x.by !== ME ? x.by + ' 派｜' : '') + pname(x.project) + (x.note ? '｜' + x.note : '')]),
         bits.length ? el('div', { cls: 'sub', text: bits.join('・') }) : null]));
@@ -725,7 +731,7 @@ function planHome(project) {
   $app.innerHTML = '<div class="center">讀取專案資料…</div>';
   api('planBoot', { project: project }).then(function (b) {
     var keep = PL && PL.project === project ? PL : null;
-    PL = { project: project, b: b, drafts: keep ? keep.drafts : [], unmatched: keep ? keep.unmatched : [], source: keep ? keep.source : '手動', tab: keep ? keep.tab : '貼上文字', text: keep ? keep.text : '', busy: false, cancelAsk: '', task: keep ? keep.task : null };
+    PL = { project: project, b: b, drafts: keep ? keep.drafts : [], unmatched: keep ? keep.unmatched : [], source: keep ? keep.source : '手動', tab: keep ? keep.tab : '口述', text: keep ? keep.text : '', busy: false, cancelAsk: '', task: keep ? keep.task : null };
     planRender();
   }).catch(function (e) { $app.innerHTML = ''; $app.appendChild(el('div', { cls: 'center', text: '讀取失敗：' + e.message })); });
 }
@@ -959,6 +965,7 @@ function taskTag(t) {
 function taskRow(t, open, showBy) {
   var tg = taskTag(t);
   return el('button', { cls: 'list', on: { click: open } }, [
+    showBy && !SENT_PC ? el('div', { cls: 'ptag', text: pname(t.project) }) : null,
     el('div', {}, [icon('doc'), ' ', el('span', { cls: 'big', text: t.title }), el('span', { cls: 'tag' + tg[1], text: tg[0] })]),
     el('div', { cls: 'sub', text: '期限 ' + md(t.due) }),
     el('div', { cls: 'sub' }, [showBy && t.byExec ? el('span', { cls: 'tag exec', text: '主管指派' }) : null, (showBy && t.by && t.by !== ME ? t.by + ' 派｜' : '') + (showBy ? t.assignee + '｜' : '') + pname(t.project) + '｜' + t.step + (t.itemNames.length ? '｜' + t.itemNames.join('、') : '')]),
@@ -1019,7 +1026,7 @@ function taskCard() {
   var grp = function (lbl, xs) { return xs.length ? el('optgroup', { label: lbl }, xs.map(function (e) { var o = el('option', { value: e.name, text: e.name }); if (e.name === T.assignee) o.selected = true; return o; })) : null; };
   var as = el('select', {}, [el('option', { value: '', text: '負責人…' }), grp('本專案專案助理', (b.assistants || []).filter(function (e) { return e.team; })), grp('其他專案支援', (b.assistants || []).filter(function (e) { return !e.team; }))]);
   as.addEventListener('change', function () { T.assignee = as.value; });
-  var du = el('input', { type: 'date', value: T.due || '', min: BOOT.today }); du.addEventListener('change', function () { T.due = du.value; });
+  var du = el('input', { type: 'date', value: T.due || '', min: BOOT.today }); du.addEventListener('change', function () { T.due = du.value; }); du.addEventListener('input', function () { T.due = du.value; });
   var it = el('select', {}, [el('option', { value: '', text: '＋ 加相關工項（可不選）' })].concat(b.stations.map(function (st) {
     return el('optgroup', { label: st.name }, stItems(st.code).filter(function (x) { return T.items.indexOf(x.id) < 0; }).map(function (x) { return el('option', { value: x.id, text: x.id + ' ' + x.name }); }));
   })));
@@ -1030,6 +1037,7 @@ function taskCard() {
   }));
   [ti, sp, as, du, it, chips].forEach(function (n) { n.style && !n.style.marginTop && (n.style.marginTop = '8px'); f.appendChild(n); });
   f.appendChild(el('button', { cls: 'btn ok', style: 'margin-top:10px', type: 'button', text: T.id ? '儲存修改' : '派給專案助理', on: { click: function (ev) {
+    T.title = ti.value; T.step = sp.value; T.assignee = as.value; T.due = du.value;   // 以畫面上的值為準（iPhone 的日期、預選選項不一定觸發 change）
     if (!T.title.trim() || !T.assignee || !T.due) return toast('內容、負責人、期限都要填');
     if (!T.step) return toast('請選對應步驟（不確定就選「其他」）');
     ev.target.disabled = true;
