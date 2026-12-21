@@ -38,7 +38,7 @@ header .who{font-size:13px;border:1px solid rgba(255,255,255,.7);background:none
 .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
 .seg button.on[data-v="完成"],.seg button.on[data-v="有"]{background:var(--ok);color:#fff}
 .seg button.on[data-v="部分"]{background:var(--gmx);color:var(--ink)}
-.seg button.on[data-v="未施作"],.seg button.on[data-v="無"]{background:var(--bad);color:#fff}
+.seg button.on[data-v="未施作"],.seg button.on[data-v="今天沒做"],.seg button.on[data-v="無"]{background:var(--bad);color:#fff}
 .seg.inc button.on[data-v="無"]{background:var(--ok);color:#fff}.seg.inc button.on[data-v="虛驚"]{background:#f2c230;color:#1b1f23}.seg.inc button.on[data-v="受傷"]{background:var(--bad);color:#fff}
 .row{padding:8px 6px;border-top:1px solid #ecede9;border-radius:8px}.row:first-of-type{border-top:0}
 .row.hl{background:var(--hl)}
@@ -303,10 +303,11 @@ function openForm(d) {
   var byId = {}; d.items.forEach(function (i) { byId[i.id] = i; });
   F = saved ? JSON.parse(JSON.stringify(saved)) : {
     dispatchId: d.id, date: d.saved && d.saved.date || BOOT.today, planned: d.date, project: d.project, station: d.station, stationName: d.stationName, note: d.note,
-    items: d.plannedItems.filter(function (id) { return byId[id]; }).map(function (id) { var i = byId[id]; return { id: i.id, name: i.name, unit: i.unit, qty: i.qty, status: '未確認' }; }),
+    items: d.plannedItems.filter(function (id) { return byId[id]; }).map(function (id) { return newItem(byId[id]); }),
     crews: d.crews.map(function (c) { return { type: c.type, vendor: c.vendor, trade: c.trade, count: c.count, plan: c.count }; }),
     mach: [0, 0, 0], mats: [], safety: ['有', '無新進勞工', '有'], safetyNote: '', tech: '', photos: [], memo: '', arriveAt: '', leaveAt: '', log: [], snaps: []
   };
+  F.items.forEach(function (x) { var i = byId[x.id]; if (i) { x.qty = i.qty; x.cum = i.cum || 0; x.days = i.days || 0; } if (x.status === '部分') x.status = '施工中'; });   // 累計以伺服器為準
   F.reportedOnce = !!d.reportedAt;
   F.key = key; F.allItems = d.items; F.machNames = d.mach; F.matList = d.mats; F.hl = [];
   if (!F.machs) {   // 舊草稿只有三格台數 → 轉成「機具＋噸數＋台數」
@@ -322,13 +323,17 @@ function openForm(d) {
     F.wxAuto = w || {}; save(); render();
   }).catch(function () {});
 }
+/** 工項：契約數量、累計（不含今天）、剩餘；完成時記今天完成數量 done */
+function newItem(a) { return { id: a.id, name: a.name, unit: a.unit, qty: a.qty, cum: a.cum || 0, days: a.days || 0, status: '未確認' }; }
+function itemLeft(x) { return Number(x.qty) > 0 ? Math.max(0, Number(x.qty) - (x.cum || 0)) : ''; }
+function setItemStatus(x, v) { x.status = v; if (v === '完成') { if (!(x.done > 0)) x.done = itemLeft(x) || 1; } else delete x.done; }
 function save() { if (!F) return; var c = Object.assign({}, F); delete c.allItems; delete c.matList; delete c.hl; delete c._up; store(F.key, c); }
 function set(fn) { fn(); F.hl = []; save(); render(); }
 
 function techAuto() { return F.crews.some(function (c) { var t = tradeOf(c.trade); return Number(c.count) > 0 && t && t.tech === 'Y'; }) ? '有' : '無'; }
 function techVal() { return F.tech || techAuto(); }
 function crewTotal() { return F.crews.reduce(function (s, c) { return s + (Number(c.count) || 0); }, 0); }
-/** P13 兩段：還沒到場確認（也沒選略過、沒回報過）＝到場確認畫面 */
+/** P18 兩段：還沒到場確認（也沒選略過、沒回報過）＝到場確認畫面 */
 function arriveMode() { return !F.arriveAt && !F.skipArrive && !F.reportedOnce; }
 function missing() {
   var m = [], off = F.work.status === '全天停工';   // 全天停工：工項、人數、照片不必填
@@ -341,6 +346,7 @@ function missing() {
   var p = F.items.filter(function (i) { return i.status === '未確認'; }).length;
   if (!off && !F.items.length) m.push('至少一個工項');
   if (!off && p) m.push('工項還有 ' + p + ' 項未確認');
+  F.items.forEach(function (x) { if (x.status === '完成' && !(Number(x.done) > 0)) m.push('「' + x.name + '」完成數量'); });
   if (!off && !crewTotal()) m.push('出工人數');
   F.crews.forEach(function (c) { if (Number(c.count) > 0 && !c.trade) m.push('工班「' + (c.vendor || c.type) + '」請選工種'); });
   if (!off && !F.photos.length) m.push('現場照片（至少 1 張）');
@@ -381,16 +387,20 @@ function render() {
   F.items.forEach(function (x, i) {
     it.appendChild(el('div', { cls: 'row' + (F.hl.indexOf('it' + x.id) >= 0 ? ' hl' : '') }, [
       el('div', { cls: 'flex' }, [el('div', { cls: 'nm', text: x.name }), el('button', { cls: 'pill', text: '移除', on: { click: function () { set(function () { F.items.splice(i, 1); }); } } })]),
-      el('div', { cls: 'meta', text: x.unit + '・契約 ' + x.qty }),
+      el('div', { cls: 'meta', text: '契約 ' + x.qty + ' ' + (x.unit || '') + '｜累計已完成 ' + ((x.cum || 0) + (x.status === '完成' ? Number(x.done) || 0 : 0))
+        + (x.status === '施工中' ? '｜施工中第 ' + ((x.days || 0) + 1) + ' 天' : !A && x.days ? '｜已施工 ' + x.days + ' 天' : '') }),
       A ? seg(['今天做', '今天不做'], x.status === '未施作' ? '今天不做' : '今天做', function (v) { set(function () { x.status = v === '今天不做' ? '未施作' : '未確認'; }); })
-        : seg(['完成', '部分', '未施作'], x.status, function (v) { set(function () { x.status = v; }); })]));
+        : seg(['完成', '施工中', '今天沒做'], x.status === '未施作' ? '今天沒做' : x.status, function (v) { set(function () { setItemStatus(x, v === '今天沒做' ? '未施作' : v); }); }),
+      !A && x.status === '完成' ? el('div', { cls: 'flex', style: 'margin-top:8px' }, [el('span', { cls: 'sub', text: '今天完成' + (itemLeft(x) ? '（原本剩 ' + itemLeft(x) + ' ' + (x.unit || '') + '）' : '') }),
+        stepper(Number(x.done) || 0, function (n) { set(function () { x.done = n; }); }, x.unit || '')]) : null,
+      !A && x.status === '施工中' ? el('div', { cls: 'sub', style: 'margin-top:6px', text: '還沒完成整' + (x.unit || '件') + '；做完那天再選「完成」' }) : null]));
   });
   var more = el('select', {}, [el('option', { value: '', text: '＋ 加這站的其他工項…' })]);
-  (F.allItems || []).filter(function (a) { return !F.items.some(function (b) { return b.id === a.id; }); })
+  (F.allItems || []).filter(function (a) { return !F.items.some(function (b) { return b.id === a.id; }) && itemLeft(a) !== 0; })
     .forEach(function (a) { more.appendChild(el('option', { value: a.id, text: a.name })); });
   more.addEventListener('change', function () {
     var a = F.allItems.filter(function (x) { return x.id === more.value; })[0];
-    if (a) set(function () { F.items.push({ id: a.id, name: a.name, unit: a.unit, qty: a.qty, status: '未確認' }); });
+    if (a) set(function () { F.items.push(newItem(a)); });
   });
   it.appendChild(el('div', { style: 'height:8px' })); it.appendChild(more);
   $app.appendChild(it);
@@ -598,7 +608,7 @@ function recDone() {
   REC.busy = true; renderFoot();
   var fr = new FileReader();
   fr.onload = function () {
-    var form = { dispatchId: F.dispatchId, stationName: F.stationName, items: (F.allItems || []).map(function (a) { var cur = F.items.filter(function (x) { return x.id === a.id; })[0]; return { id: a.id, name: a.name, unit: a.unit, status: cur ? cur.status : '未列入' }; }),
+    var form = { dispatchId: F.dispatchId, stationName: F.stationName, items: (F.allItems || []).map(function (a) { var cur = F.items.filter(function (x) { return x.id === a.id; })[0]; return { id: a.id, name: a.name, unit: a.unit, left: itemLeft(cur || a), status: cur ? cur.status : '未列入' }; }),
       crews: F.crews, machs: F.machs.filter(function (m) { return m.type; }), mats: F.matList || [] };
     api('voice', { dataUrl: fr.result, person: ME, seconds: sec.toFixed(1), form: form }).then(applyPatch)
       .catch(function (e) { toast('辨識失敗：' + e.message); })
@@ -612,8 +622,10 @@ function applyPatch(p) {
   var add = function (k, from, to, h) { if (String(from) !== String(to)) { ch.push({ k: k, from: from === '' || from === undefined ? '（空）' : from, to: to }); hl.push(h); } };
   p.items.forEach(function (x) {
     var cur = F.items.filter(function (i) { return i.id === x.id; })[0];
-    if (!cur) { var a = F.allItems.filter(function (i) { return i.id === x.id; })[0]; if (!a) return; cur = { id: a.id, name: a.name, unit: a.unit, qty: a.qty, status: '未列入' }; F.items.push(cur); }
-    add(cur.name, cur.status, x.status, 'it' + x.id); cur.status = x.status;
+    if (!cur) { var a = F.allItems.filter(function (i) { return i.id === x.id; })[0]; if (!a) return; cur = newItem(a); cur.status = '未列入'; F.items.push(cur); }
+    var was = cur.status + (cur.status === '完成' ? ' ' + cur.done : '');
+    setItemStatus(cur, x.status); if (x.status === '完成' && x.done > 0) cur.done = x.done;
+    add(cur.name, was, cur.status + (cur.status === '完成' ? ' ' + cur.done : ''), 'it' + x.id);
   });
   p.crews.forEach(function (c) {
     if (c.ref >= 0 && F.crews[c.ref]) { var t = tradeOf(F.crews[c.ref].trade); add((t ? t.name : '工班') + '人數', F.crews[c.ref].count, c.count, 'c' + c.ref); F.crews[c.ref].count = c.count; }
@@ -693,7 +705,7 @@ function reportOf() {
     mats: F.mats.filter(function (m) { return Number(m.qty) > 0; }), safety: F.safety, safetyNote: F.safetyNote, tech: techVal(), memo: F.memo, photos: F.photos,
     weather: F.weather, work: F.work, incident: F.incident, arriveCheck: F.arriveCheck };
 }
-/** P13 到場確認：記時間＋位置，存工班、機具、施工前檢查；之後同一張單繼續做完工回報 */
+/** P18 到場確認：記時間＋位置，存工班、機具、施工前檢查；之後同一張單繼續做完工回報 */
 function doArrive() {
   $footIn.innerHTML = '<div class="center" style="padding:14px">定位中…</div>';
   getPos().then(function (pos) {
@@ -776,14 +788,14 @@ function sentDetail(x) {
     kv('工安', inc.type && inc.type !== '無' ? inc.type + '：' + (inc.note || '') : '無'),
     kv('機具', (r.machs || []).map(function (m) { return m.type + (m.ton ? ' ' + m.ton + '噸' : '') + '×' + m.count; }).join('、')),
     kv('材料', (r.mats || []).map(function (m) { return m.name + ' ' + m.qty + (m.unit || '') + (m.pending ? '（待對照，原話：' + (m.said || m.name) + '）' : ''); }).join('、')), kv('備註', r.memo), kv('最後更新', x.reportedAt)]));
-  $app.appendChild(el('div', { cls: 'card' }, [el('h2', { text: '工項' })].concat((r.items || []).map(function (i) { return el('div', { cls: 'dsp' }, [el('span', { text: i.name }), el('span', { cls: 'tag' + (i.status === '完成' ? ' done' : ''), text: i.status })]); }))));
+  $app.appendChild(el('div', { cls: 'card' }, [el('h2', { text: '工項' })].concat((r.items || []).map(function (i) { return el('div', { cls: 'dsp' }, [el('span', { text: i.name }), el('span', { cls: 'tag' + (i.status === '完成' ? ' done' : ''), text: i.status + (i.status === '完成' && i.done ? ' ' + i.done + (i.unit || '') : '') })]); }))));
   $app.appendChild(el('div', { cls: 'card' }, [el('h2', { text: '出工' })].concat((r.crews || []).map(function (c) { return el('div', { cls: 'sub', text: (c.type === '外包' ? c.vendor : '自辦') + '　' + (c.trade || '') + '　' + c.count + ' 人' }); }))));
   var ph = (r.photos || []).map(function (p) { var u = typeof p === 'string' ? p : p.url || p.view || ''; return u ? el('a', { href: u, target: '_blank', text: '照片', style: 'margin-right:10px' }) : null; });
   if (ph.length) $app.appendChild(el('div', { cls: 'card' }, [el('h2', { text: '照片 ' + ph.length + ' 張' })].concat(ph)));
   $app.appendChild(el('button', { cls: 'btn ghost', text: '回清單', on: { click: sentPage } }));
 }
 
-/** P13 今日總覽：各專案今天的工區狀況＋人員出勤（高階主管看全部，專案負責人看自己的專案） */
+/** P18 今日總覽：各專案今天的工區狀況＋人員出勤（高階主管看全部，專案負責人看自己的專案） */
 function overviewPage() {
   api('overview').then(function (o) {
     $app.innerHTML = ''; $app.appendChild(sentTabs());
@@ -811,6 +823,7 @@ function overviewPage() {
             x.work && x.work !== '正常' ? el('span', { cls: 'tag bad', text: x.work }) : null,
             x.incident && x.incident !== '無' ? el('span', { cls: 'tag bad', text: '工安：' + x.incident }) : null]),
           bits.length ? el('div', { cls: 'sub', text: bits.join('｜') }) : null,
+          x.prog ? el('div', { cls: 'sub', text: '工項：' + x.prog }) : null,
           x.memo ? el('div', { cls: 'sub', text: '異常：' + x.memo }) : null]));
       });
       $app.appendChild(c);
@@ -825,7 +838,7 @@ function overviewPage() {
   }).catch(function (e) { $app.innerHTML = ''; $app.appendChild(el('div', { cls: 'center', text: '讀取失敗：' + e.message })); });
 }
 
-/* ---------- P12 排派工（專案負責人；專案助理協助） ---------- */
+/* ---------- P17 排派工（專案負責人；專案助理協助） ---------- */
 var PL = null, SENT_PC = '';
 function wideScreen() { return window.innerWidth >= 700; }
 /** 專案顯示名稱：手機用簡稱，電腦用「代碼 全名」 */
@@ -948,7 +961,7 @@ function draftCard(d, i) {
   if (clash.length) box.appendChild(el('div', { cls: 'warn', style: 'margin-top:6px', text: d.engineer + ' 這天已有派工：' + clash.map(function (x) { return x.station + (x.project !== PL.project ? '（' + x.project + '）' : '') + (x.by ? '，' + x.by + ' 派' : ''); }).join('；') }));
   if (d.said) box.appendChild(el('div', { cls: 'sub', style: 'margin-top:6px', text: '原文：「' + d.said + '」' }));
   if (d.station) {
-    var list = stItems(d.station);
+    var list = stItems(d.station).filter(function (it) { return d.items.indexOf(it.id) >= 0 || !(Number(it.qty) > 0 && (it.cum || 0) >= Number(it.qty)); });   // 累計已達契約數量的不再派
     box.appendChild(el('div', { cls: 'lbl', text: '工項（已選 ' + d.items.length + '／' + list.length + '）' }));
     var q = el('input', { type: 'text', placeholder: '搜尋工項…', value: d.q || '' });
     var wrap = el('div', { cls: 'items' });
@@ -1067,7 +1080,7 @@ function lineBind() {
   }).catch(function (e) { $app.innerHTML = ''; $app.appendChild(el('div', { cls: 'center', text: '取得綁定碼失敗：' + e.message })); });
 }
 
-/* ---------- P12 專案助理任務（非現場：送審、公文、日誌、估驗…） ---------- */
+/* ---------- P17 專案助理任務（非現場：送審、公文、日誌、估驗…） ---------- */
 function taskTag(t) {
   return t.status === '完成' ? ['完成', ' done'] : t.status === '卡住' ? ['卡住', ' bad'] : t.due < BOOT.today ? ['逾期', ' bad'] : [t.status, t.status === '進行中' ? '' : ' soon'];
 }
