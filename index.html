@@ -115,6 +115,28 @@ function el(tag, a, kids) {
   (kids || []).forEach(function (c) { if (c) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
   return n;
 }
+/** 機具：每列＝種類＋噸數＋台數；日誌仍是三格，依專案設定的機具名稱歸格（對不到的歸「其他」那格） */
+var TONS = ['3.5', '5', '10', '15', '25', '35', '50'];
+function machDefaults() { return (F.machNames || []).filter(function (n) { return n && !/其他/.test(n); }).map(function (n) { return { type: n, ton: '', count: 0 }; }); }
+function machSlot(type) { var i = (F.machNames || []).indexOf(type); if (i >= 0) return i; for (var k = 0; k < 3; k++) if (/其他/.test((F.machNames || [])[k] || '')) return k; return 2; }
+function machTotals() { var t = [0, 0, 0]; (F.machs || []).forEach(function (m) { if (m.type) t[machSlot(m.type)] += Number(m.count) || 0; }); return t; }
+/** 材料：工務自己講／打，拿專案材料清單＋本站工項清單比對；完全相同或只有一個相近才算對到，否則標待對照 */
+function normName(s) { return String(s || '').toLowerCase().replace(/[\s（）()\[\]【】、,，.。\-_／/]/g, ''); }
+function matCands() { return (F.matList || []).map(function (m) { return { name: m.name, unit: m.unit, ref: '' }; }).concat((F.allItems || []).map(function (x) { return { name: x.name, unit: x.unit, ref: x.id }; })); }
+function matMatch(name) {
+  var n = normName(name); if (n.length < 2) return null;
+  var cs = matCands(), ex = cs.filter(function (c) { return normName(c.name) === n; });
+  if (ex.length) return ex[0];
+  var near = cs.filter(function (c) { var cn = normName(c.name); return cn.length >= 2 && (cn.indexOf(n) >= 0 || n.indexOf(cn) >= 0); });
+  return near.length === 1 ? near[0] : null;
+}
+function addMat(name, qty, unit) {
+  var h = matMatch(name), nm = h ? h.name : name;
+  var cur = F.mats.filter(function (x) { return x.name === nm; })[0];
+  if (cur) { cur.qty = qty; if (unit) cur.unit = unit; return cur; }
+  cur = { name: nm, unit: unit || (h && h.unit) || '', qty: qty, ref: h ? h.ref : '', pending: !h, said: name };
+  F.mats.push(cur); return cur;
+}
 /** 線條圖示（顏色跟著文字） */
 var ICONS = {
   plan: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
@@ -288,6 +310,10 @@ function openForm(d) {
   };
   F.reportedOnce = !!d.reportedAt;
   F.key = key; F.allItems = d.items; F.machNames = d.mach; F.matList = d.mats; F.hl = [];
+  if (!F.machs) {   // 舊草稿只有三格台數 → 轉成「機具＋噸數＋台數」
+    F.machs = machDefaults();
+    (F.mach || []).forEach(function (c, i) { var n = F.machNames[i]; if (!c || !n) return; var r = F.machs.filter(function (x) { return x.type === n; })[0]; if (r) r.count = c; else F.machs.push({ type: n, ton: '', count: c, extra: true }); });
+  }
   F.log = F.log || []; F.snaps = F.snaps || [];
   F.weather = F.weather || {}; F.work = F.work || { status: '正常', reason: '', note: '' }; F.incident = F.incident || { type: '無', note: '' };
   F.wxAuto = F.wxAuto || {};
@@ -366,26 +392,42 @@ function render() {
   cc.appendChild(el('button', { cls: 'btn ghost', type: 'button', text: '＋ 加一組工班', on: { click: function () { set(function () { F.crews.push({ type: '外包', vendor: '', trade: '', count: 1 }); }); } } }));
   $app.appendChild(cc);
 
-  var mc = el('div', { cls: 'card' }, [el('h2', { text: '機具' })]);
-  F.machNames.forEach(function (n, i) {
-    mc.appendChild(el('div', { cls: 'row flex' + (F.hl.indexOf('m' + i) >= 0 ? ' hl' : '') }, [el('span', { cls: 'nm', text: n }), stepper(F.mach[i], function (v) { set(function () { F.mach[i] = v; }); }, '台')]));
+  var mc = el('div', { cls: 'card' }, [el('h2', { text: '機具（吊卡車、吊車要選噸數）' })]);
+  F.machs.forEach(function (m, i) {
+    var nm = m.extra ? (function () { var x = el('input', { type: 'text', list: 'machnames', placeholder: '機具名稱', style: 'width:96px' }); x.value = m.type; x.addEventListener('change', function () { m.type = x.value.trim(); save(); }); return x; })()
+      : el('span', { cls: 'nm', text: m.type });
+    var ton;
+    if (m.tonOther) { ton = el('input', { type: 'number', inputmode: 'decimal', placeholder: '噸', style: 'width:64px;text-align:right' }); ton.value = m.ton; ton.addEventListener('change', function () { m.ton = ton.value; save(); }); }
+    else {
+      ton = el('select', { style: 'width:78px' }, [el('option', { value: '', text: '噸數' })].concat(TONS.map(function (t) { var o = el('option', { value: t, text: t + ' 噸' }); if (String(m.ton) === t) o.selected = true; return o; }), [el('option', { value: '?', text: '其他…' })]));
+      ton.addEventListener('change', function () { if (ton.value === '?') set(function () { m.tonOther = true; m.ton = ''; }); else { m.ton = ton.value; save(); } });
+    }
+    mc.appendChild(el('div', { cls: 'row flex' + (F.hl.indexOf('m' + i) >= 0 ? ' hl' : '') }, [nm, el('span', { cls: 'flex' }, [ton, stepper(m.count, function (v) { set(function () { m.count = v; }); }, '台'),
+      m.extra ? el('button', { cls: 'pill', type: 'button', text: '✕', on: { click: function () { set(function () { F.machs.splice(i, 1); }); } } }) : null])]));
   });
+  mc.appendChild(el('datalist', { id: 'machnames' }, ['吊卡車', '吊車', '挖土機', '高空作業車', '發電機'].map(function (n) { return el('option', { value: n }); })));
+  mc.appendChild(el('button', { cls: 'btn ghost', type: 'button', style: 'margin-top:8px', text: '＋ 加機具（另一台不同噸數或其他機具）', on: { click: function () { set(function () { F.machs.push({ type: '', ton: '', count: 1, extra: true }); }); } } }));
   $app.appendChild(mc);
 
   var mt = el('div', { cls: 'card' }, [el('h2', { text: '材料進場（沒有就跳過）' })]);
-  (F.matList || []).forEach(function (m) {
-    var cur = F.mats.filter(function (x) { return x.name === m.name; })[0];
-    var inp = el('input', { type: 'number', inputmode: 'decimal', placeholder: '0', style: 'width:84px;text-align:right' });
-    inp.value = cur ? cur.qty : '';
-    inp.addEventListener('change', function () {
-      var q = Number(inp.value) || 0;
-      F.mats = F.mats.filter(function (x) { return x.name !== m.name; });
-      if (q) F.mats.push({ name: m.name, unit: m.unit, qty: q });
-      save();
-    });
-    mt.appendChild(el('div', { cls: 'row flex' + (F.hl.indexOf('mt' + m.name) >= 0 ? ' hl' : '') }, [el('span', { cls: 'nm', text: m.name }), el('span', { cls: 'flex' }, [inp, el('span', { cls: 'sub', text: m.unit })])]));
+  F.mats.forEach(function (m, i) {
+    var inp = el('input', { type: 'number', inputmode: 'decimal', style: 'width:70px;text-align:right' }); inp.value = m.qty;
+    inp.addEventListener('change', function () { m.qty = Number(inp.value) || 0; save(); });
+    mt.appendChild(el('div', { cls: 'row' + (F.hl.indexOf('mt' + m.name) >= 0 ? ' hl' : '') }, [
+      el('div', { cls: 'flex' }, [el('span', { cls: 'nm', text: m.name }), el('span', { cls: 'flex' }, [inp, el('span', { cls: 'sub', text: m.unit || '' }),
+        el('button', { cls: 'pill', type: 'button', text: '✕', on: { click: function () { set(function () { F.mats.splice(i, 1); }); } } })])]),
+      el('div', { cls: 'sub', style: m.pending ? 'color:var(--bad)' : '', text: m.pending ? '待對照：清單裡找不到，負責人會確認' : m.ref ? '對照工項 ' + m.ref : '對照材料清單' })]));
   });
-  if (!(F.matList || []).length) mt.appendChild(el('div', { cls: 'sub', text: '這個專案還沒設定材料清單' }));
+  var mn = el('input', { type: 'text', list: 'matnames', placeholder: '材料名稱（例：導線管 E31）' });
+  var mq = el('input', { type: 'number', inputmode: 'decimal', placeholder: '數量', style: 'width:70px;text-align:right' });
+  var mu = el('input', { type: 'text', placeholder: '單位', style: 'width:56px' });
+  mn.addEventListener('change', function () { var h = matMatch(mn.value); if (h && h.unit && !mu.value) mu.value = h.unit; });
+  mt.appendChild(el('datalist', { id: 'matnames' }, matCands().map(function (c) { return el('option', { value: c.name }); })));
+  mt.appendChild(el('div', { style: 'margin-top:8px' }, [mn]));
+  mt.appendChild(el('div', { cls: 'flex', style: 'margin-top:6px;gap:6px' }, [mq, mu, el('button', { cls: 'btn ghost', type: 'button', style: 'min-height:42px;flex:1', text: '＋ 加材料', on: { click: function () {
+    var q = Number(mq.value) || 0; if (!mn.value.trim() || !q) return toast('材料名稱和數量都要填');
+    set(function () { addMat(mn.value.trim(), q, mu.value.trim()); });
+  } } })]));
   $app.appendChild(mt);
 
   var sc = el('div', { cls: 'card' }, [el('h2', { text: '施工前檢查' })]);
@@ -563,7 +605,7 @@ function recDone() {
   var fr = new FileReader();
   fr.onload = function () {
     var form = { dispatchId: F.dispatchId, stationName: F.stationName, items: (F.allItems || []).map(function (a) { var cur = F.items.filter(function (x) { return x.id === a.id; })[0]; return { id: a.id, name: a.name, unit: a.unit, status: cur ? cur.status : '未列入' }; }),
-      crews: F.crews, machNames: F.machNames, mats: F.matList || [] };
+      crews: F.crews, machs: F.machs.filter(function (m) { return m.type; }), mats: F.matList || [] };
     api('voice', { dataUrl: fr.result, person: ME, seconds: sec.toFixed(1), form: form }).then(applyPatch)
       .catch(function (e) { toast('辨識失敗：' + e.message); })
       .then(function () { REC.busy = false; renderFoot(); });
@@ -571,7 +613,7 @@ function recDone() {
   fr.readAsDataURL(blob);
 }
 function applyPatch(p) {
-  var snap = JSON.stringify({ items: F.items, crews: F.crews, mach: F.mach, mats: F.mats, safety: F.safety, tech: F.tech, memo: F.memo, weather: F.weather, work: F.work, incident: F.incident });
+  var snap = JSON.stringify({ items: F.items, crews: F.crews, machs: F.machs, mats: F.mats, safety: F.safety, tech: F.tech, memo: F.memo, weather: F.weather, work: F.work, incident: F.incident });
   var ch = [], hl = [];
   var add = function (k, from, to, h) { if (String(from) !== String(to)) { ch.push({ k: k, from: from === '' || from === undefined ? '（空）' : from, to: to }); hl.push(h); } };
   p.items.forEach(function (x) {
@@ -583,13 +625,17 @@ function applyPatch(p) {
     if (c.ref >= 0 && F.crews[c.ref]) { var t = tradeOf(F.crews[c.ref].trade); add((t ? t.name : '工班') + '人數', F.crews[c.ref].count, c.count, 'c' + c.ref); F.crews[c.ref].count = c.count; }
     else { F.crews.push({ type: c.type, vendor: c.vendor, trade: c.trade, count: c.count }); var t2 = tradeOf(c.trade); add('新增工班 ' + (c.vendor || c.type) + ' ' + (t2 ? t2.name : ''), '', c.count + ' 人', 'c' + (F.crews.length - 1)); }
   });
-  p.machines.forEach(function (m) { add(F.machNames[m.idx], F.mach[m.idx], m.count, 'm' + m.idx); F.mach[m.idx] = m.count; });
+  p.machines.forEach(function (m) {
+    var ton = m.ton ? String(m.ton) : '';
+    var row = F.machs.filter(function (x) { return x.type === m.type && (!ton || !x.ton || String(x.ton) === ton); })[0];
+    if (!row) { row = { type: m.type, ton: '', count: 0, extra: true }; F.machs.push(row); }
+    if (ton && TONS.indexOf(ton) < 0) row.tonOther = true;
+    add(m.type + (ton ? ' ' + ton + ' 噸' : ''), row.count, m.count, 'm' + F.machs.indexOf(row)); row.count = m.count; if (ton) row.ton = ton;
+  });
   p.materials.forEach(function (m) {
-    var def = (F.matList || []).filter(function (x) { return x.name === m.name; })[0];
-    if (!def) { p.unmatched.push('材料：' + m.name + ' ' + m.qty); return; }
-    var cur = F.mats.filter(function (x) { return x.name === m.name; })[0];
-    add(m.name, cur ? cur.qty : '', m.qty, 'mt' + m.name);
-    F.mats = F.mats.filter(function (x) { return x.name !== m.name; }).concat([{ name: m.name, unit: def.unit, qty: m.qty }]);
+    var h = matMatch(m.name), cur = F.mats.filter(function (x) { return x.name === (h ? h.name : m.name); })[0];
+    var r = addMat(m.name, m.qty, m.unit || '');
+    add('材料 ' + r.name + (r.pending ? '（待對照）' : ''), cur ? cur.qty : '', m.qty + (r.unit ? ' ' + r.unit : ''), 'mt' + r.name);
   });
   p.safety.forEach(function (s) { add(BOOT.safety[s.idx], F.safety[s.idx], s.value, 's' + s.idx); F.safety[s.idx] = s.value; });
   if (p.tech) { add('技術士', techVal(), p.tech, 'tech'); F.tech = p.tech; }
@@ -649,7 +695,8 @@ function svgMic() { var s = document.createElementNS('http://www.w3.org/2000/svg
 function doSubmit() {
   var r = { dispatchId: F.dispatchId, date: F.date, project: F.project, station: F.station, stationName: F.stationName, person: ME,
     arriveAt: F.arriveAt, leaveAt: F.leaveAt, items: F.items, crews: F.crews.map(function (c) { return { type: c.type, vendor: c.vendor, trade: c.trade, count: Number(c.count) || 0 }; }),
-    mach: F.mach, mats: F.mats, safety: F.safety, safetyNote: F.safetyNote, tech: techVal(), memo: F.memo, photos: F.photos,
+    mach: machTotals(), machs: F.machs.filter(function (m) { return m.type && Number(m.count) > 0; }).map(function (m) { return { type: m.type, ton: m.ton || '', count: Number(m.count) }; }),
+    mats: F.mats.filter(function (m) { return Number(m.qty) > 0; }), safety: F.safety, safetyNote: F.safetyNote, tech: techVal(), memo: F.memo, photos: F.photos,
     weather: F.weather, work: F.work, incident: F.incident };
   $footIn.innerHTML = '<div class="center" style="padding:14px">送出中…</div>';
   api('submit', { report: r }).then(function (res) {
@@ -708,7 +755,9 @@ function sentDetail(x) {
   $app.appendChild(el('div', { cls: 'card' }, [el('h2', { text: '回報摘要' }),
     kv('施工日', x.reportDate + (x.reportDate !== x.date ? '（原定 ' + x.date + '）' : '')), kv('到場／離場', (r.arriveAt || '—') + '／' + (r.leaveAt || '—')),
     kv('天氣', (w.am || '—') + '／' + (w.pm || '—')), kv('施工狀況', (wk.status || '正常') + (wk.reason ? '（' + wk.reason + (wk.note ? '，' + wk.note : '') + '）' : '')),
-    kv('工安', inc.type && inc.type !== '無' ? inc.type + '：' + (inc.note || '') : '無'), kv('備註', r.memo), kv('最後更新', x.reportedAt)]));
+    kv('工安', inc.type && inc.type !== '無' ? inc.type + '：' + (inc.note || '') : '無'),
+    kv('機具', (r.machs || []).map(function (m) { return m.type + (m.ton ? ' ' + m.ton + '噸' : '') + '×' + m.count; }).join('、')),
+    kv('材料', (r.mats || []).map(function (m) { return m.name + ' ' + m.qty + (m.unit || '') + (m.pending ? '（待對照，原話：' + (m.said || m.name) + '）' : ''); }).join('、')), kv('備註', r.memo), kv('最後更新', x.reportedAt)]));
   $app.appendChild(el('div', { cls: 'card' }, [el('h2', { text: '工項' })].concat((r.items || []).map(function (i) { return el('div', { cls: 'dsp' }, [el('span', { text: i.name }), el('span', { cls: 'tag' + (i.status === '完成' ? ' done' : ''), text: i.status })]); }))));
   $app.appendChild(el('div', { cls: 'card' }, [el('h2', { text: '出工' })].concat((r.crews || []).map(function (c) { return el('div', { cls: 'sub', text: (c.type === '外包' ? c.vendor : '自辦') + '　' + (c.trade || '') + '　' + c.count + ' 人' }); }))));
   var ph = (r.photos || []).map(function (p) { var u = typeof p === 'string' ? p : p.url || p.view || ''; return u ? el('a', { href: u, target: '_blank', text: '照片', style: 'margin-right:10px' }) : null; });
