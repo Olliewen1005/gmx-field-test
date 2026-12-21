@@ -30,7 +30,8 @@ header .who{font-size:13px;border:1px solid rgba(255,255,255,.7);background:none
 .note{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--gmx);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px}.note button{border:0;background:none;color:var(--muted);font-size:18px;width:36px;height:36px;flex:none}.note .go{flex:1;text-align:left;font-size:14px;width:auto;height:auto;color:var(--ink);font-weight:700;padding:0}
 .btn.ghost{background:#e7e9e3;color:var(--ink)}.btn.ok{background:var(--ok);color:#fff}.btn:disabled{opacity:.5}
 .list{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--gmx);border-radius:14px;padding:14px;margin-top:10px}
-.tag{font-size:12px;padding:2px 8px;border-radius:999px;margin-left:6px;white-space:nowrap;display:inline-block;background:var(--warnbg);color:var(--warnink)}.tag.done{background:var(--okbg);color:var(--ok)}.tag.soon{background:#eceee8;color:#3e3d3b}.tag.bad{background:#fdecea;color:var(--bad)}.ptag{display:inline-block;font-size:12px;font-weight:700;color:#fff;background:var(--ok);border-radius:6px;padding:1px 8px;margin-bottom:6px}
+.tag{font-size:12px;padding:2px 8px;border-radius:999px;margin-left:6px;white-space:nowrap;display:inline-block;background:var(--warnbg);color:var(--warnink)}.tag.done{background:var(--okbg);color:var(--ok)}.tag.soon{background:#eceee8;color:#3e3d3b}.tag.bad{background:#fdecea;color:var(--bad)}.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-bottom:12px}.stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px}.stat b{display:block;font-size:22px}.stat span{font-size:12px;color:var(--muted)}.stat.bad b{color:var(--bad)}
+.ptag{display:inline-block;font-size:12px;font-weight:700;color:#fff;background:var(--ok);border-radius:6px;padding:1px 8px;margin-bottom:6px}
 .tag.exec{background:var(--brand);color:#fff;margin:0 6px 0 0}
 .seg{display:flex;gap:3px;background:var(--chip);border-radius:10px;padding:3px}
 .seg button{flex:1;min-height:40px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-weight:700;font-size:14px}
@@ -57,8 +58,6 @@ textarea{min-height:70px;resize:vertical}
 .log .ch{font-size:13px;margin-top:3px}.log .um{font-size:13px;margin-top:3px;color:var(--bad)}
 .sug{display:flex;flex-direction:column;gap:4px;margin-top:4px}.sug button{text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:15px}
 .pill{flex:none;white-space:nowrap;border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;font-size:13px}
-.punch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
-.punch .btn{flex-direction:column;gap:0;min-height:58px}.punch small{font-weight:500;font-size:12px;opacity:.9}
 .photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
 .ph{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#c9cec6}.ph img{width:100%;height:100%;object-fit:cover}
 .ph div{position:absolute;left:0;right:0;bottom:0;font-size:11px;text-align:center;background:rgba(0,0,0,.55);color:#fff;padding:2px}
@@ -249,7 +248,7 @@ function home() {
       el('button', { cls: 'btn', on: { click: function () { planHome(); } } }, [icon('plan'), '排派工']),
       el('button', { cls: 'btn ghost', on: { click: function () { SENT_PC = ''; sentPage(); } } }, [icon('send'), '派工追蹤'])]));
     var card = function (d) {
-      var tag = d.reportedAt ? ['已回報（可修改）', ' done'] : d.date < BOOT.today ? ['延後・待回報', ''] : d.date > BOOT.today ? ['預定 ' + md(d.date), ' soon'] : ['待回報', ''];
+      var tag = d.reportedAt ? ['已回報（可修改）', ' done'] : d.arrivedAt ? ['已到場 ' + d.arrivedAt + '・待完工回報', ''] : d.date < BOOT.today ? ['延後・待回報', ''] : d.date > BOOT.today ? ['預定 ' + md(d.date), ' soon'] : ['待到場確認', ''];
       $app.appendChild(el('button', { cls: 'list', on: { click: function () { openForm(d); } } }, [
         el('div', {}, [el('span', { cls: 'big', text: d.stationName }), el('span', { cls: 'tag' + tag[1], text: tag[0] })]),
         el('div', { cls: 'sub', text: pname(d.project) }),
@@ -329,9 +328,16 @@ function set(fn) { fn(); F.hl = []; save(); render(); }
 function techAuto() { return F.crews.some(function (c) { var t = tradeOf(c.trade); return Number(c.count) > 0 && t && t.tech === 'Y'; }) ? '有' : '無'; }
 function techVal() { return F.tech || techAuto(); }
 function crewTotal() { return F.crews.reduce(function (s, c) { return s + (Number(c.count) || 0); }, 0); }
+/** P13 兩段：還沒到場確認（也沒選略過、沒回報過）＝到場確認畫面 */
+function arriveMode() { return !F.arriveAt && !F.skipArrive && !F.reportedOnce; }
 function missing() {
   var m = [], off = F.work.status === '全天停工';   // 全天停工：工項、人數、照片不必填
-  if (!F.arriveAt) m.push('到場打卡');
+  if (arriveMode()) {
+    if (!crewTotal()) m.push('出工人數');
+    F.crews.forEach(function (c) { if (Number(c.count) > 0 && !c.trade) m.push('工班「' + (c.vendor || c.type) + '」請選工種'); });
+    F.safety.forEach(function (v, i) { if (v === '無' && !F.safetyNote.trim()) m.push('「' + BOOT.safety[i] + '」為無，請寫原因'); });
+    return m;
+  }
   var p = F.items.filter(function (i) { return i.status === '未確認'; }).length;
   if (!off && !F.items.length) m.push('至少一個工項');
   if (!off && p) m.push('工項還有 ' + p + ' 項未確認');
@@ -348,8 +354,8 @@ function render() {
   var y = window.scrollY;
   chrome(F.stationName, true, F.project);
   $app.innerHTML = '';
-  var miss = missing();
-  var mb = el('div', { cls: 'miss' + (miss.length ? '' : ' done') }, [el('b', { text: miss.length ? '還缺 ' + miss.length + ' 項' : '必填都完成了，可以送出' })]);
+  var miss = missing(), A = arriveMode();
+  var mb = el('div', { cls: 'miss' + (miss.length ? '' : ' done') }, [el('b', { text: miss.length ? '還缺 ' + miss.length + ' 項' : A ? '可以按「到場確認」' : '必填都完成了，可以送出' })]);
   miss.forEach(function (t) { mb.appendChild(el('div', { text: '・' + t, style: 'font-size:14px' })); });
   $app.appendChild(mb);
 
@@ -365,16 +371,19 @@ function render() {
 
   var head = el('div', { cls: 'card' }, [el('div', { cls: 'big', text: F.stationName }), F.note ? el('div', { cls: 'sub', text: '交辦：' + F.note }) : null,
     F.planned && F.planned !== F.date ? el('div', { cls: 'warn', style: 'margin-top:6px', text: '原定 ' + F.planned + '，實際施工記在 ' + F.date + '（今天）' }) : null,
-    el('div', { cls: 'punch' }, [punchBtn('到場', 'arriveAt'), punchBtn('離場', 'leaveAt')])]);
+    A ? el('div', { cls: 'note', style: 'margin:10px 0 0' }, [el('div', {}, [el('b', { text: '① 到場確認' }), el('div', { cls: 'sub', text: '先填工班、機具、施工前檢查，今天做哪些工項，再按下方「到場確認」（會記時間和位置）。下午 4 點再做完工回報。' })])])
+      : el('div', { cls: F.arriveAt ? 'sub' : 'warn', style: 'margin-top:8px', text: F.arriveAt ? '✓ 已到場確認 ' + F.arriveAt : '未到場確認（直接完工回報，派工追蹤會標示）' }),
+    A ? el('button', { cls: 'pill', type: 'button', style: 'margin-top:8px', text: '已經做完了，直接完工回報', on: { click: function () { set(function () { F.skipArrive = true; }); } } }) : null]);
   $app.appendChild(head);
-  $app.appendChild(wxCard());
+  if (!A) $app.appendChild(wxCard());
 
-  var it = el('div', { cls: 'card' }, [el('h2', { text: '今日工項' })]);
+  var it = el('div', { cls: 'card' }, [el('h2', { text: A ? '今日工項（今天做哪些）' : '今日工項' })]);
   F.items.forEach(function (x, i) {
     it.appendChild(el('div', { cls: 'row' + (F.hl.indexOf('it' + x.id) >= 0 ? ' hl' : '') }, [
       el('div', { cls: 'flex' }, [el('div', { cls: 'nm', text: x.name }), el('button', { cls: 'pill', text: '移除', on: { click: function () { set(function () { F.items.splice(i, 1); }); } } })]),
       el('div', { cls: 'meta', text: x.unit + '・契約 ' + x.qty }),
-      seg(['完成', '部分', '未施作'], x.status, function (v) { set(function () { x.status = v; }); })]));
+      A ? seg(['今天做', '今天不做'], x.status === '未施作' ? '今天不做' : '今天做', function (v) { set(function () { x.status = v === '今天不做' ? '未施作' : '未確認'; }); })
+        : seg(['完成', '部分', '未施作'], x.status, function (v) { set(function () { x.status = v; }); })]));
   });
   var more = el('select', {}, [el('option', { value: '', text: '＋ 加這站的其他工項…' })]);
   (F.allItems || []).filter(function (a) { return !F.items.some(function (b) { return b.id === a.id; }); })
@@ -428,7 +437,7 @@ function render() {
     var q = Number(mq.value) || 0; if (!mn.value.trim() || !q) return toast('材料名稱和數量都要填');
     set(function () { addMat(mn.value.trim(), q, mu.value.trim()); });
   } } })]));
-  $app.appendChild(mt);
+  if (!A) $app.appendChild(mt);
 
   var sc = el('div', { cls: 'card' }, [el('h2', { text: '施工前檢查' })]);
   BOOT.safety.forEach(function (n, i) {
@@ -443,9 +452,9 @@ function render() {
   sc.appendChild(el('div', { cls: 'row' + (F.hl.indexOf('tech') >= 0 ? ' hl' : '') }, [el('div', { cls: 'nm', text: '需設技術士的專業工程' }),
     el('div', { cls: 'meta', text: F.tech ? '已手動設定' : '依今日工種自動判斷，可改' }),
     seg(['有', '無'], techVal(), function (v) { set(function () { F.tech = v; }); })]));
-  sc.appendChild(el('div', { cls: 'row' + (F.hl.indexOf('inc') >= 0 ? ' hl' : '') }, [el('div', { cls: 'nm', text: '工安事件', style: 'margin-bottom:6px' }),
+  if (!A) sc.appendChild(el('div', { cls: 'row' + (F.hl.indexOf('inc') >= 0 ? ' hl' : '') }, [el('div', { cls: 'nm', text: '工安事件', style: 'margin-bottom:6px' }),
     (function (g) { g.classList.add('inc'); return g; })(seg(BOOT.incident, F.incident.type, function (v) { set(function () { F.incident.type = v; }); }))]));
-  if (F.incident.type !== '無') {
+  if (!A && F.incident.type !== '無') {
     var inn = el('input', { type: 'text', placeholder: '經過（誰、怎麼了、處理情形）' }); inn.value = F.incident.note;
     inn.addEventListener('input', function () { F.incident.note = inn.value; save(); });
     sc.appendChild(inn);
@@ -453,6 +462,11 @@ function render() {
   }
   $app.appendChild(sc);
 
+  if (!A) renderPhotosMemo();
+  renderFoot();
+  window.scrollTo(0, y);
+}
+function renderPhotosMemo() {
   var grid = el('div', { cls: 'photos' });
   var file = el('input', { type: 'file', accept: 'image/*', multiple: 'multiple', cls: 'hide' });
   file.addEventListener('change', function () { Array.prototype.forEach.call(file.files, function (f) { addPhoto(f, grid); }); file.value = ''; });
@@ -462,9 +476,6 @@ function render() {
   var memo = el('textarea', { placeholder: '異常、要通知廠商或公司的事（沒有可留空）' }); memo.value = F.memo;
   memo.addEventListener('input', function () { F.memo = memo.value; save(); });
   $app.appendChild(el('div', { cls: 'card' + (F.hl.indexOf('memo') >= 0 ? ' hl' : '') }, [el('h2', { text: '異常／待辦（選填）' }), memo]));
-
-  renderFoot();
-  window.scrollTo(0, y);
 }
 
 function wxCard() {
@@ -520,23 +531,6 @@ function crewCard(c, i) {
   return box;
 }
 
-function punchBtn(label, field) {
-  var b = el('button', { cls: 'btn' + (F[field] ? ' ok' : ''), type: 'button' }, [el('span', { text: (F[field] ? '✓ ' : '') + label + '打卡' }), el('small', { text: F[field] || (field === 'leaveAt' && !F.arriveAt ? '先到場打卡' : '記錄時間與位置') })]);
-  if (field === 'leaveAt' && !F.arriveAt) b.disabled = true;
-  b.addEventListener('click', function () {
-    if (F[field] && !confirm('已打過' + label + '卡，要重新打嗎？')) return;
-    b.disabled = true; b.lastChild.textContent = '定位中…';
-    getPos().then(function (pos) {
-      return api('punch', { person: ME, kind: label, dispatchId: F.dispatchId, project: F.project, station: F.station, stationName: F.stationName, lat: pos && pos.lat, lng: pos && pos.lng, acc: pos && pos.acc })
-        .then(function (r) {
-          var far = r.far ? '（離' + F.stationName + ' ' + (r.dist >= 1000 ? (r.dist / 1000).toFixed(1) + ' 公里' : r.dist + ' 公尺') + '，不在現場）' : '';
-          set(function () { F[field] = r.time + (pos ? far : '（無定位）'); });
-          toast(far ? label + '打卡 ' + r.time + far + '，已記錄，負責人會看到' : label + '打卡 ' + r.time + (pos ? '' : '，但手機沒給定位'));
-        });
-    }).catch(function (e) { b.disabled = false; b.lastChild.textContent = '失敗，再點一次'; toast('打卡失敗：' + e.message); });
-  });
-  return b;
-}
 function getPos() {
   return new Promise(function (res) {
     if (!navigator.geolocation) return res(null);
@@ -672,7 +666,7 @@ function renderFoot() {
     $footIn.appendChild(el('div', { cls: 'warn' }, [el('b', { text: '還缺 ' + m.length + ' 項：' }), m.join('、'),
       el('div', { cls: 'flex', style: 'margin-top:8px' }, [
         el('button', { cls: 'btn', style: 'min-height:42px', text: '回去補', on: { click: function () { WARN = false; renderFoot(); window.scrollTo(0, 0); } } }),
-        el('button', { cls: 'btn ghost', style: 'min-height:42px', text: '仍要送出', on: { click: function () { WARN = false; doSubmit(); } } })])]));
+        el('button', { cls: 'btn ghost', style: 'min-height:42px', text: '仍要送出', on: { click: function () { WARN = false; arriveMode() ? doArrive() : doSubmit(); } } })])]));
   }
   var mic;
   if (!micReady()) mic = el('button', { cls: 'mic', type: 'button', on: { click: enableMic } }, [svgMic(), '啟用']);
@@ -681,23 +675,39 @@ function renderFoot() {
     mic.addEventListener('pointerdown', recStart); mic.addEventListener('pointerup', recStop); mic.addEventListener('pointercancel', recStop);
     mic.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   }
-  var hint = !micReady() ? '第一次使用請先點「啟用」允許麥克風' : REC.busy ? 'AI 辨識中（約 10–30 秒），可以先繼續拍照、點工項' : REC.rec ? '放開就送去辨識' : '按住講今天做了什麼、幾個人；講錯就說「剛才講錯…」';
+  var hint = !micReady() ? '第一次使用請先點「啟用」允許麥克風' : REC.busy ? 'AI 辨識中（約 10–30 秒），可以先繼續拍照、點工項' : REC.rec ? '放開就送去辨識' : arriveMode() ? '按住講今天的工班、人數、機具；講錯就說「剛才講錯…」' : '按住講今天做了什麼、幾個人；講錯就說「剛才講錯…」';
   $footIn.appendChild(el('div', { cls: 'bar' }, [mic, el('div', { cls: 'hint', text: hint }),
-    el('button', { cls: 'send', type: 'button', text: F.reportedOnce ? '更新' : '送出', on: { click: function () {
+    el('button', { cls: 'send', type: 'button', text: arriveMode() ? '到場確認' : F.reportedOnce ? '更新' : '完工回報', on: { click: function () {
       if (F._up > 0) return toast('照片還在上傳，請稍等');
       if (REC.busy) return toast('語音還在辨識，請稍等');
       if (missing().length) { WARN = true; return renderFoot(); }
-      doSubmit();
+      arriveMode() ? doArrive() : doSubmit();
     } } })]));
 }
 function svgMic() { var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('width', '26'); s.setAttribute('height', '26'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = '<rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2"/>'; return s; }
 
-function doSubmit() {
-  var r = { dispatchId: F.dispatchId, date: F.date, project: F.project, station: F.station, stationName: F.stationName, person: ME,
+function reportOf() {
+  return { dispatchId: F.dispatchId, date: F.date, project: F.project, station: F.station, stationName: F.stationName, person: ME,
     arriveAt: F.arriveAt, leaveAt: F.leaveAt, items: F.items, crews: F.crews.map(function (c) { return { type: c.type, vendor: c.vendor, trade: c.trade, count: Number(c.count) || 0 }; }),
     mach: machTotals(), machs: F.machs.filter(function (m) { return m.type && Number(m.count) > 0; }).map(function (m) { return { type: m.type, ton: m.ton || '', count: Number(m.count) }; }),
     mats: F.mats.filter(function (m) { return Number(m.qty) > 0; }), safety: F.safety, safetyNote: F.safetyNote, tech: techVal(), memo: F.memo, photos: F.photos,
-    weather: F.weather, work: F.work, incident: F.incident };
+    weather: F.weather, work: F.work, incident: F.incident, arriveCheck: F.arriveCheck };
+}
+/** P13 到場確認：記時間＋位置，存工班、機具、施工前檢查；之後同一張單繼續做完工回報 */
+function doArrive() {
+  $footIn.innerHTML = '<div class="center" style="padding:14px">定位中…</div>';
+  getPos().then(function (pos) {
+    $footIn.innerHTML = '<div class="center" style="padding:14px">送出中…</div>';
+    return api('submit', { report: reportOf(), stage: 'arrive', pos: pos });
+  }).then(function (res) {
+    var p = res.punch || {}, far = p.far ? '（離' + F.stationName + ' ' + (p.dist >= 1000 ? (p.dist / 1000).toFixed(1) + ' 公里' : p.dist + ' 公尺') + '，不在現場）' : p.verdict === '無定位' ? '（手機沒給定位）' : '';
+    set(function () { F.arriveAt = p.time + far; F.arriveCheck = { dist: p.dist, verdict: p.verdict }; });
+    toast('到場確認 ' + p.time + far + (far ? '，已記錄，負責人會看到' : '') + '。下午 4 點再做完工回報');
+    window.scrollTo(0, 0);
+  }).catch(function (e) { toast('到場確認失敗：' + e.message); renderFoot(); });
+}
+function doSubmit() {
+  var r = reportOf();
   $footIn.innerHTML = '<div class="center" style="padding:14px">送出中…</div>';
   api('submit', { report: r }).then(function (res) {
     store(F.key, null);
@@ -715,11 +725,19 @@ function doSubmit() {
 }
 
 /* ---------- 我派出的工作（派工人看回報狀況） ---------- */
+var SENT_TAB = '今日總覽';
+function sentTabs() {
+  var g = el('div', { cls: 'seg', style: 'margin-bottom:10px' });
+  ['今日總覽', '派工清單'].forEach(function (t) { g.appendChild(el('button', { type: 'button', cls: SENT_TAB === t ? 'on' : '', text: t, on: { click: function () { SENT_TAB = t; sentPage(); } } })); });
+  return g;
+}
 function sentPage() {
   chrome('派工追蹤', true); $foot.classList.add('hide'); $app.classList.add('wide');
   $app.innerHTML = '<div class="center">讀取中…</div>';
+  if (SENT_TAB === '今日總覽') return overviewPage();
   api('sent').then(function (list) {
     $app.innerHTML = '';
+    $app.appendChild(sentTabs());
     var pcs = (BOOT.planProjects || []).slice(); list.forEach(function (x) { if (pcs.indexOf(x.project) < 0) pcs.push(x.project); });
     if (SENT_PC && pcs.indexOf(SENT_PC) < 0) SENT_PC = '';
     var fs = el('select', {}, [el('option', { value: '', text: '全部專案（' + list.length + ' 筆）' })].concat(pcs.map(function (pc) {
@@ -731,7 +749,7 @@ function sentPage() {
     if (!list.length) $app.appendChild(el('div', { cls: 'card' }, [el('div', { cls: 'sub', text: '還沒有派出的工作' })]));
     list.forEach(function (x) {
       if (x.kind === 'task') return $app.appendChild(taskRow(x, function () { taskDetail(x); }, true));
-      var st = x.reported ? ['已回報', ' done'] : x.date < BOOT.today ? ['逾期未回報', ''] : x.date > BOOT.today ? ['預定', ' soon'] : ['待回報', ''];
+      var st = x.reported ? ['已回報', ' done'] : x.date < BOOT.today ? ['逾期未回報', ' bad'] : x.date > BOOT.today ? ['預定', ' soon'] : x.arrivedAt ? ['已到場 ' + x.arrivedAt, ''] : ['未到場', ''];
       var bits = [];
       if (x.reported) {
         bits.push('工項 完成 ' + x.done + '／部分 ' + x.part + '／共 ' + x.total);
@@ -753,7 +771,7 @@ function sentDetail(x) {
   var kv = function (k, v) { return v ? el('div', { cls: 'sub', text: k + '：' + v }) : null; };
   var w = r.weather || {}, wk = r.work || {}, inc = r.incident || {};
   $app.appendChild(el('div', { cls: 'card' }, [el('h2', { text: '回報摘要' }),
-    kv('施工日', x.reportDate + (x.reportDate !== x.date ? '（原定 ' + x.date + '）' : '')), kv('到場／離場', (r.arriveAt || '—') + '／' + (r.leaveAt || '—')),
+    kv('施工日', x.reportDate + (x.reportDate !== x.date ? '（原定 ' + x.date + '）' : '')), kv('到場確認', r.arriveAt || '未到場確認'),
     kv('天氣', (w.am || '—') + '／' + (w.pm || '—')), kv('施工狀況', (wk.status || '正常') + (wk.reason ? '（' + wk.reason + (wk.note ? '，' + wk.note : '') + '）' : '')),
     kv('工安', inc.type && inc.type !== '無' ? inc.type + '：' + (inc.note || '') : '無'),
     kv('機具', (r.machs || []).map(function (m) { return m.type + (m.ton ? ' ' + m.ton + '噸' : '') + '×' + m.count; }).join('、')),
@@ -763,6 +781,48 @@ function sentDetail(x) {
   var ph = (r.photos || []).map(function (p) { var u = typeof p === 'string' ? p : p.url || p.view || ''; return u ? el('a', { href: u, target: '_blank', text: '照片', style: 'margin-right:10px' }) : null; });
   if (ph.length) $app.appendChild(el('div', { cls: 'card' }, [el('h2', { text: '照片 ' + ph.length + ' 張' })].concat(ph)));
   $app.appendChild(el('button', { cls: 'btn ghost', text: '回清單', on: { click: sentPage } }));
+}
+
+/** P13 今日總覽：各專案今天的工區狀況＋人員出勤（高階主管看全部，專案負責人看自己的專案） */
+function overviewPage() {
+  api('overview').then(function (o) {
+    $app.innerHTML = ''; $app.appendChild(sentTabs());
+    var R = o.rows, sum = function (f) { return R.reduce(function (s, x) { return s + (Number(x[f]) || 0); }, 0); };
+    var cnt = function (f) { return R.filter(f).length; };
+    var stat = function (n, l, bad) { return el('div', { cls: 'stat' + (bad ? ' bad' : '') }, [el('b', { text: String(n) }), el('span', { text: l })]); };
+    $app.appendChild(el('div', { cls: 'sub', style: 'margin-bottom:6px', text: md(o.date) + '　' + (BOOT.isExec ? '全部專案' : '你負責的專案') }));
+    $app.appendChild(el('div', { cls: 'stats' }, [stat(R.length, '工區'), stat(cnt(function (x) { return x.status !== '未到場'; }), '已到場'), stat(cnt(function (x) { return x.status === '已回報'; }), '已回報'),
+      stat(sum('self') + sum('out'), '出工人數（自辦 ' + sum('self') + '／外包 ' + sum('out') + '）'),
+      stat(cnt(function (x) { return x.work && x.work !== '正常'; }), '停工', cnt(function (x) { return x.work && x.work !== '正常'; })),
+      stat(cnt(function (x) { return x.incident && x.incident !== '無'; }), '工安事件', cnt(function (x) { return x.incident && x.incident !== '無'; }))]));
+    if (!R.length) $app.appendChild(el('div', { cls: 'card' }, [el('div', { cls: 'sub', text: '今天沒有派工' })]));
+    var tagOf = function (x) {
+      return x.status === '已回報' ? ['已回報 ' + x.reportedAt + (x.noArrive ? '（未到場確認）' : ''), ' done'] : x.status === '已到場' ? ['已到場 ' + x.arriveAt, ''] : ['未到場', ' bad'];
+    };
+    o.projects.forEach(function (pc) {
+      var c = el('div', { cls: 'card' }, [el('div', { cls: 'ptag', text: pname(pc) })]);
+      R.filter(function (x) { return x.project === pc; }).forEach(function (x) {
+        var tg = tagOf(x), bits = [];
+        if (x.status !== '未到場') bits.push('出工 ' + (x.self + x.out) + ' 人（自辦 ' + x.self + '／外包 ' + x.out + '）');
+        if (x.machs) bits.push('機具 ' + x.machs);
+        c.appendChild(el('div', { cls: 'row' }, [
+          el('div', {}, [el('b', { text: x.station + '　' + x.engineer }), el('span', { cls: 'tag' + tg[1], text: tg[0] }),
+            x.far ? el('span', { cls: 'tag bad', text: '不在現場（' + (x.dist >= 1000 ? (x.dist / 1000).toFixed(1) + ' 公里' : x.dist + ' 公尺') + '）' }) : null,
+            x.work && x.work !== '正常' ? el('span', { cls: 'tag bad', text: x.work }) : null,
+            x.incident && x.incident !== '無' ? el('span', { cls: 'tag bad', text: '工安：' + x.incident }) : null]),
+          bits.length ? el('div', { cls: 'sub', text: bits.join('｜') }) : null,
+          x.memo ? el('div', { cls: 'sub', text: '異常：' + x.memo }) : null]));
+      });
+      $app.appendChild(c);
+    });
+    var pc = el('div', { cls: 'card' }, [el('h2', { text: '人員出勤（工務）' })]);
+    o.people.forEach(function (p) {
+      pc.appendChild(el('div', { cls: 'dsp' }, [el('b', { text: p.name, style: 'white-space:nowrap' }), el('span', { cls: 'sub', text: p.rows.length ? p.rows.map(function (x) {
+        return x.station + ' ' + (x.status === '未到場' ? '未到場' : x.status === '已到場' ? x.arriveAt + ' 到' : '已回報') + (x.far ? '（不在現場）' : '');
+      }).join('、') : '今天沒有派工' })]));
+    });
+    $app.appendChild(pc);
+  }).catch(function (e) { $app.innerHTML = ''; $app.appendChild(el('div', { cls: 'center', text: '讀取失敗：' + e.message })); });
 }
 
 /* ---------- P12 排派工（專案負責人；專案助理協助） ---------- */
@@ -821,7 +881,7 @@ function planRender() {
 function importCard() {
   var box = el('div', { cls: 'card' }, [el('h2', { text: '從會議紀錄導入' })]);
   var tabs = el('div', { cls: 'tabs' });
-  ['貼上文字', '上傳檔案', '口述', 'MME 紀要'].forEach(function (t) { tabs.appendChild(el('button', { type: 'button', cls: PL.tab === t ? 'on' : '', text: t, on: { click: function () { PL.tab = t; planRender(); } } })); });
+  ['貼上文字', '上傳檔案', '口述'].forEach(function (t) { tabs.appendChild(el('button', { type: 'button', cls: PL.tab === t ? 'on' : '', text: t, on: { click: function () { PL.tab = t; planRender(); } } })); });
   box.appendChild(tabs);
   if (PL.err) box.appendChild(el('div', { cls: 'warn', style: 'margin-bottom:10px', text: PL.err }));
   var go = function (args, label) {
