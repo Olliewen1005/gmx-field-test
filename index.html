@@ -340,6 +340,7 @@ function missing() {
   if (arriveMode()) {
     if (!crewTotal()) m.push('出工人數');
     F.crews.forEach(function (c) { if (Number(c.count) > 0 && !c.trade) m.push('工班「' + (c.vendor || c.type) + '」請選工種'); });
+    F.crews.forEach(function (c) { if (Number(c.count) > 0 && c.type === '外包' && !(c.vendor || '').trim()) m.push('外包工班請填廠商名稱'); });
     F.safety.forEach(function (v, i) { if (v === '無' && !F.safetyNote.trim()) m.push('「' + BOOT.safety[i] + '」為無，請寫原因'); });
     return m;
   }
@@ -349,6 +350,7 @@ function missing() {
   F.items.forEach(function (x) { if (x.status === '完成' && !(Number(x.done) > 0)) m.push('「' + x.name + '」完成數量'); });
   if (!off && !crewTotal()) m.push('出工人數');
   F.crews.forEach(function (c) { if (Number(c.count) > 0 && !c.trade) m.push('工班「' + (c.vendor || c.type) + '」請選工種'); });
+  F.crews.forEach(function (c) { if (Number(c.count) > 0 && c.type === '外包' && !(c.vendor || '').trim()) m.push('外包工班請填廠商名稱'); });
   if (!off && !F.photos.length) m.push('現場照片（至少 1 張）');
   if (F.work.status !== '正常' && !F.work.reason) m.push('停工原因');
   if (F.incident.type !== '無' && !F.incident.note.trim()) m.push('工安事件請寫經過');
@@ -521,6 +523,7 @@ function crewCard(c, i) {
     var sug = el('div', { cls: 'sug' });
     var pick = function (v) { set(function () { c.vendor = v.name; if (v.trade && !c.trade) c.trade = v.trade; }); };
     vin.addEventListener('input', function () {
+      c.vendor = vin.value.trim(); save();   // 打了沒點建議也要記住（之後重畫、到場確認→完工回報都帶得回來）
       var q = vin.value.replace(/\s/g, ''); sug.innerHTML = '';
       if (q.length < 1) return;
       BOOT.vendors.filter(function (v) { return v.name.indexOf(q) >= 0 || (v.alias || []).some(function (a) { return a.indexOf(q) >= 0; }); }).slice(0, 8).forEach(function (v) {
